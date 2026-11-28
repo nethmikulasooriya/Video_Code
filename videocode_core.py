@@ -315,6 +315,13 @@ def build_snapshots(frames_items, strip_numbers=True):
 
 
 FIXUPS = [  # (pattern, replacement) - small, editable list of typical OCR slips in Python code. Order matters.
+    (r"[\u201c\u201d\u201e\u201f]", '"'),
+    (r"[\u2018\u2019\u201a\u201b]", "'"),
+    (r"(?<=[\w)\]]) +\. ?(?=[A-Za-z_$])", "."),
+    (r"(?<![\w$])[fFsS5\u00a7](regex|options|elemMatch|exists|nin|gte|lte|inc|push|pull|project|lookup|unwind|expr|group)\b(?=\s*:)", r"$\1"),
+    (r"(?<![\w-])M[il]?(?= ?(?:bg|text|border)-)", ""),
+    (r"\(@\)", "(0)"),
+    (r"(?<=\d)@(?=(?:px|rem|em|vh|vw)\b|%)", "0"),
     (r"(?<=\S)  +(?=\S)", " "),       # stray double spaces inside a line
     (r"^(\s*)(Class|Def|Import|From|Return|Print|If|Else|Elif|For|While|Try|Except|With)\b",
      lambda m: m.group(1) + m.group(2).lower()),
@@ -323,7 +330,7 @@ FIXUPS = [  # (pattern, replacement) - small, editable list of typical OCR slips
     (r"\b(print|len|range|int|str|float|input|open|sum|max|min|sorted)\s+\(", lambda m: m.group(1) + "("),
     (r"\b(def\s+\w+|class\s+\w+)\s+\(", lambda m: m.group(1) + "("),
     (r"\s*\|$", ""),                    # the blinking text cursor read as a pipe
-    (r"\s+(?=[)\]},:;])", ""),        # "print(area(10) )" -> "print(area(10))"
+    (r"\s+(?=[)\]};:])", ""),         # remove spaces before closing brackets/semicolons (excluding comma)
 ]
 
 
@@ -336,6 +343,76 @@ def apply_fixups(line):
 # ----------------------------------------------- step 6: merge snapshots
 def _norm(s):
     return re.sub(r"\s+", " ", s.strip())
+
+
+def is_garbage_line(text, conf, count, is_last_snap):
+    """
+    Checks if a line is likely an ephemeral OCR artifact or console garbage.
+    """
+    s = text.strip()
+    if not s:
+        return True
+
+    short_whitelist = {"{", "}", "(", ")", "[", "]", "};", "});", ");", "})", "def", "if", "else", "try", "None"}
+    if s in short_whitelist:
+        return False
+
+    # Filter 1: Ephemeral low-confidence lines (seen only in 1 snapshot, conf < 0.35)
+    # If in the last snapshot with high confidence, preserve as the last typed line
+    if count == 1 and conf < 0.35:
+        if is_last_snap and conf >= 0.70:
+            return False
+        return True
+
+    # Filter 2: Symbol soup / punctuation-heavy noise
+    non_space = [c for c in s if not c.isspace()]
+    if non_space:
+        alnum = sum(1 for c in non_space if c.isalnum())
+        if not s.startswith(("#", "//", "/*", "*")) and (alnum / len(non_space)) < 0.40:
+            return True
+
+    # Filter 3: Short non-code noise seen only once without code operators
+    if count == 1 and len(s) <= 5 and not any(k in s for k in ("=", ":", "(", ")", "{", "}")):
+        return True
+
+    return False
+
+
+def filter_garbage_snapshots(snaps):
+    """
+    Cluster lines across snapshots using fuzzy ratio to determine true snapshot
+    frequency and remove ephemeral blur artifacts before Document merge.
+    """
+    key_snaps = {}
+    for i, (_, lines) in enumerate(snaps):
+        for t, _ in lines:
+            n = _norm(t)
+            matched_key = None
+            for k in key_snaps:
+                if fuzz.ratio(n, k) >= 88:
+                    matched_key = k
+                    break
+            if matched_key is None:
+                matched_key = n
+                key_snaps[matched_key] = set()
+            key_snaps[matched_key].add(i)
+
+    filtered = []
+    num_snaps = len(snaps)
+    for i, (t, lines) in enumerate(snaps):
+        is_last = (i == num_snaps - 1)
+        new_lines = []
+        for text, conf in lines:
+            n = _norm(text)
+            cnt = 1
+            for k, snap_indices in key_snaps.items():
+                if fuzz.ratio(n, k) >= 88:
+                    cnt = len(snap_indices)
+                    break
+            if not is_garbage_line(text, conf, cnt, is_last):
+                new_lines.append((text, conf))
+        filtered.append((t, new_lines))
+    return filtered
 
 
 class Document:
@@ -351,6 +428,23 @@ class Document:
             if fuzz.ratio(n, ln["key"]) >= self.fuzzy:
                 return ln["key"]
         return n
+
+    def _is_partial_of(self, shorter_text, longer_text):
+        """
+        True if shorter_text is at least 20 chars, significantly shorter than longer_text
+        (cut off by sideways scrolling by at least 5 chars), and rapidfuzz partial_ratio >= 92.
+        """
+        s = shorter_text.strip()
+        l = longer_text.strip()
+        return len(s) >= 20 and (len(l) - len(s) >= 5) and fuzz.partial_ratio(s, l) >= 92
+
+    def _find_full_line(self, text):
+        """If text is a partial piece of an existing line, return that line entry, else None."""
+        for ln in self.lines:
+            for obs_text, _ in ln["obs"]:
+                if self._is_partial_of(text, obs_text):
+                    return ln
+        return None
 
     def add_snapshot(self, snap):
         if not snap:
@@ -377,9 +471,24 @@ class Document:
                     ln["obs"].append(snap[sj])
                     new_doc.append(ln)
             elif tag == "insert":
-                new_doc += [{"key": keys[j], "obs": [snap[j]]} for j in range(j1, j2)]
+                for j in range(j1, j2):
+                    candidate = snap[j][0]
+                    full_ln = self._find_full_line(candidate)
+                    if full_ln is not None:
+                        # Treat as a piece of that line: do not add it, keep the longer one
+                        pass
+                    else:
+                        new_doc.append({"key": keys[j], "obs": [snap[j]]})
             elif tag == "replace":
-                new_doc += [{"key": keys[j], "obs": [snap[j]]} for j in range(j1, j2)]
+                for j in range(j1, j2):
+                    candidate = snap[j][0]
+                    full_ln = self._find_full_line(candidate)
+                    if full_ln is not None:
+                        # Treat as a piece of that line: do not add it, keep the longer one
+                        if full_ln not in new_doc:
+                            new_doc.append(full_ln)
+                    else:
+                        new_doc.append({"key": keys[j], "obs": [snap[j]]})
             elif tag == "delete":
                 inside = i1 >= first_i and i2 <= last_i
                 if not inside:  # outside the visible overlap: probably scrolled out of view
@@ -391,7 +500,13 @@ class Document:
         out, review = [], []
         for n, ln in enumerate(self.lines, 1):
             recent = [t for t, _ in ln["obs"][-3:]]
-            text = Counter(recent).most_common(1)[0][0] if len(set(recent)) < len(recent) else recent[-1]
+            # Sideways scrolling: if any candidate is a partial piece of a longer full line, drop it
+            full_candidates = [
+                t for t in recent
+                if not any(self._is_partial_of(t, other) for other in recent if other != t)
+            ]
+            pool = full_candidates if full_candidates else recent
+            text = Counter(pool).most_common(1)[0][0] if len(set(pool)) < len(pool) else pool[-1]
             conf = min(c for t, c in ln["obs"][-3:] if t == text)
             text = apply_fixups(text)
             out.append(text)
@@ -401,7 +516,7 @@ class Document:
 
 
 # ------------------------------------------------------------ main entry
-def extract_code_from_frames(frames, strip_numbers=True, engine="tesseract", progress=print):
+def extract_code_from_frames(frames, strip_numbers=True, engine="tesseract", low_conf=0.85, progress=print):
     """
     Run OCR and document merging on an iterable of (time_seconds, frame) pairs.
     Returns (code_text, review_lines, stats).
@@ -411,10 +526,11 @@ def extract_code_from_frames(frames, strip_numbers=True, engine="tesseract", pro
         frames_items.append((t, ocr_frame(frame, engine)))
         progress(f"  stable moment at {t:6.1f}s  ({len(frames_items)} read so far)")
     snaps = build_snapshots(frames_items, strip_numbers)
+    snaps = filter_garbage_snapshots(snaps)
     doc = Document()
     for _, snap in snaps:
         doc.add_snapshot(snap)
-    code, review = doc.render()
+    code, review = doc.render(low_conf=low_conf)
     return code, review, {"stable_moments": len(frames_items)}
 
 
