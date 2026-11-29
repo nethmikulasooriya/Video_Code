@@ -40,6 +40,10 @@ STRESS_VARIANTS = [
     ("variant_d", "variant_d.mp4", "ground_truth_d.txt"),
 ]
 
+SECTION_VARIANTS = [
+    ("variant_sections", "variant_sections.mp4", "ground_truth_sections_a.txt", "ground_truth_sections_b.txt"),
+]
+
 
 def non_blank(text):
     """Return list of non-blank lines with leading whitespace/indentation preserved."""
@@ -200,7 +204,43 @@ def main():
         print(f"  stats: {stats}")
         compare_stress(code, expected, label)
 
-    # 3. Handle baseline
+    # 3. Milestone 4d: Multi-file Sectioning Variant
+    for label, mp4, gt_a_file, gt_b_file in SECTION_VARIANTS:
+        video_path = os.path.join(FIXTURES, mp4)
+        gt_a_path = os.path.join(FIXTURES, gt_a_file)
+        gt_b_path = os.path.join(FIXTURES, gt_b_file)
+
+        if not os.path.exists(video_path):
+            print(f"\n[SKIP] {label}: {video_path} not found")
+            continue
+
+        with open(gt_a_path, encoding="utf-8") as f:
+            expected_a = f.read()
+        with open(gt_b_path, encoding="utf-8") as f:
+            expected_b = f.read()
+
+        print(f"\nRunning extract_code on {label} (SECTIONS) ...")
+        code, review, stats = extract_code(
+            video_path,
+            start=0,
+            end=99999,
+            region=None,
+            samples_per_sec=2.0,
+            min_stable=2,
+            progress=lambda msg: print(f"  {msg}"),
+        )
+        sections = stats.get("sections", [])
+        print(f"  sections detected: {len(sections)}")
+        if len(sections) != 2:
+            print(f"  ✗ FAIL: expected exactly 2 sections, got {len(sections)}")
+            all_passed = False
+        else:
+            ok_a = compare_strict(sections[0], expected_a, f"{label} (Section 1 / File A)")
+            ok_b = compare_strict(sections[1], expected_b, f"{label} (Section 2 / File B)")
+            if not (ok_a and ok_b):
+                all_passed = False
+
+    # 4. Handle baseline
     if save_base_flag:
         save_baseline(baseline_results)
     elif check_base_flag or os.path.exists(BASELINE_DIR):

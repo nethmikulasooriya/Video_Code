@@ -99,6 +99,40 @@ CODE_D_LINES = [
     '        return f"Circle(r={self.r})"',
 ]
 
+# Milestone 4f: JS/JSON-like video with nested braces and correct closer indentation
+CODE_BRACES_LINES = [
+    "const config = {",
+    "    server: {",
+    "        host: 'localhost',",
+    "        port: 3000",
+    "    },",
+    "    db: {",
+    "        name: 'mydb'",
+    "    }",
+    "}",
+]
+
+# Milestone 4d: Alternating code files test
+CODE_SECTIONS_A_LINES = [
+    "class AccountManager:",
+    "    def __init__(self, name):",
+    "        self.name = name",
+    "        self.balance = 200",
+    "        self.config = {}",
+    "    def get_balance(self):",
+    "        return self.balance",
+]
+
+CODE_SECTIONS_B_LINES = [
+    "class ReportGenerator:",
+    "    def __init__(self, title):",
+    "        self.title = title",
+    "        self.count = 50",
+    "        self.items = {}",
+    "    def get_count(self):",
+    "        return self.count",
+]
+
 # ---------------------------------------------------------------------------
 # Video parameters
 # ---------------------------------------------------------------------------
@@ -130,9 +164,10 @@ def _make_blank(w, h):
     return np.full((h, w, 3), BG, dtype=np.uint8)
 
 
-def _render_lines(frame, lines, font, caret_col=None, caret_row=None, cursor_on=True, line_h=LINE_H):
+def _render_lines(frame, lines, font, caret_col=None, caret_row=None, cursor_on=True, line_h=LINE_H, popup=None):
     """
     Draw `lines` (list of str) onto `frame`.
+    If popup is provided: dict with 'x', 'y', 'lines', 'w', 'h'.
     Returns a new numpy BGR array.
     """
     h, w = frame.shape[:2]
@@ -155,6 +190,20 @@ def _render_lines(frame, lines, font, caret_col=None, caret_row=None, cursor_on=
         cy = PAD_TOP + caret_row * line_h
         draw.rectangle([cx, cy, cx + CURSOR_W, cy + line_h - 2],
                        fill=tuple(reversed(FG)))
+
+    # Optional Popup / Tooltip (Milestone 4e)
+    if popup:
+        px = popup.get("x", PAD_LEFT + 250)
+        py = popup.get("y", PAD_TOP + 2 * line_h)
+        pw = popup.get("w", 340)
+        ph = popup.get("h", 75)
+        pop_lines = popup.get("lines", [])
+        # Tooltip background and border
+        draw.rectangle([px, py, px + pw, py + ph], fill=(45, 45, 48), outline=(90, 90, 95), width=1)
+        pop_y = py + 6
+        for pl in pop_lines:
+            draw.text((px + 10, pop_y), pl, font=font, fill=(180, 210, 240))
+            pop_y += line_h - 4
 
     return cv2.cvtColor(np.array(img_pil), cv2.COLOR_RGB2BGR)
 
@@ -303,6 +352,197 @@ def build_video_d(w=1280, h=720):
 
 
 # ---------------------------------------------------------------------------
+# Video Sections builder (Milestone 4d: two alternating files with shared boilerplate)
+# ---------------------------------------------------------------------------
+
+def build_video_sections(w=1280, h=720):
+    font = load_font(FONT_SIZE_PX)
+    frames = []
+
+    def hold(typed, cursor_row, n_frames):
+        for i in range(n_frames):
+            on = ((len(frames) + i) // BLINK_HZ) % 2 == 0
+            blank = _make_blank(w, h)
+            c_row = cursor_row if 0 <= cursor_row < len(typed) else len(typed) - 1
+            rendered = _render_lines(blank, typed, font,
+                                     caret_row=c_row,
+                                     caret_col=len(typed[c_row]),
+                                     cursor_on=on, line_h=LINE_H)
+            frames.append(_add_noise(rendered))
+
+    # Phase 1: Type File A (initial version with balance = 100)
+    file_a_v1 = [
+        "class AccountManager:",
+        "    def __init__(self, name):",
+        "        self.name = name",
+        "        self.balance = 100",
+        "        self.config = {}",
+        "    def get_balance(self):",
+        "        return self.balance",
+    ]
+    typed = [""]
+    for line_idx, line in enumerate(file_a_v1):
+        typed[line_idx] = ""
+        for ch in line:
+            typed[line_idx] += ch
+            hold(typed, line_idx, 1)
+        hold(typed, line_idx, FPS)
+        if line_idx < len(file_a_v1) - 1:
+            typed.append("")
+    # Hold settled File A for 2.5 seconds (stable moment)
+    hold(typed, len(typed) - 1, int(FPS * 2.5))
+
+    # Phase 2: Switch to File B (blank screen transition)
+    typed = [""]
+    hold(typed, 0, FPS // 2)
+
+    # Type File B
+    for line_idx, line in enumerate(CODE_SECTIONS_B_LINES):
+        typed[line_idx] = ""
+        for ch in line:
+            typed[line_idx] += ch
+            hold(typed, line_idx, 1)
+        hold(typed, line_idx, FPS)
+        if line_idx < len(CODE_SECTIONS_B_LINES) - 1:
+            typed.append("")
+    # Hold settled File B for 2.5 seconds (stable moment)
+    hold(typed, len(typed) - 1, int(FPS * 2.5))
+
+    # Phase 3: Switch back to File A and edit line 4 (balance = 200)
+    typed = list(file_a_v1)
+    hold(typed, 3, FPS)
+    typed[3] = "        self.balance = "
+    hold(typed, 3, FPS)
+    typed[3] = "        self.balance = 200"
+    # Hold settled File A (updated) for 4.5 seconds with cursor on the last line
+    hold(typed, len(typed) - 1, int(FPS * 4.5))
+
+    return frames
+
+
+# ---------------------------------------------------------------------------
+# Video Popup / Tooltip builder (Milestone 4e)
+# ---------------------------------------------------------------------------
+
+def build_video_popup(w=1280, h=720):
+    """
+    Milestone 4e: ONE file typed over time, with a popup/tooltip of non-file text
+    appearing next to the code for a few seconds and the cursor moving.
+    """
+    font = load_font(FONT_SIZE_PX)
+    frames = []
+    typed = [""]
+    cursor_row = 0
+
+    def hold(n_frames, popup=None):
+        for i in range(n_frames):
+            on = ((len(frames) + i) // BLINK_HZ) % 2 == 0
+            blank = _make_blank(w, h)
+            rendered = _render_lines(blank, typed, font,
+                                     caret_row=cursor_row,
+                                     caret_col=len(typed[cursor_row]),
+                                     cursor_on=on, line_h=LINE_H,
+                                     popup=popup)
+            frames.append(_add_noise(rendered))
+
+    # Type lines 0 to 2
+    for line_idx in range(3):
+        line = CODE_AB_LINES[line_idx]
+        typed[cursor_row] = ""
+        for ch in line:
+            typed[cursor_row] += ch
+            hold(1)
+        hold(FPS)
+        typed.append("")
+        cursor_row += 1
+
+    # Line 3: "    def area(self):"
+    line_3 = CODE_AB_LINES[3]
+    typed[cursor_row] = ""
+    for ch in line_3:
+        typed[cursor_row] += ch
+        hold(1)
+    hold(FPS)
+
+    # Tooltip popup appears next to code for 3.5 seconds while cursor moves back and forth
+    popup_info = {
+        "x": PAD_LEFT + 280,
+        "y": PAD_TOP + 2 * LINE_H,
+        "w": 340,
+        "h": 75,
+        "lines": [
+            "radius: float | int",
+            "Documentation: circle radius",
+            "Press Tab to insert",
+        ],
+    }
+
+    orig_line3 = typed[cursor_row]
+    for col_pos in range(len(orig_line3), 4, -1):
+        typed[cursor_row] = orig_line3[:col_pos]
+        hold(1, popup=popup_info)
+    for col_pos in range(4, len(orig_line3) + 1):
+        typed[cursor_row] = orig_line3[:col_pos]
+        hold(2, popup=popup_info)
+
+    # Popup closes! Continue typing lines 4 to 6
+    for line_idx in range(4, len(CODE_AB_LINES)):
+        typed.append("")
+        cursor_row += 1
+        line = CODE_AB_LINES[line_idx]
+        typed[cursor_row] = ""
+        for ch in line:
+            typed[cursor_row] += ch
+            hold(1)
+        hold(FPS)
+
+    # Hold final settled code for 3.5 seconds
+    hold(int(FPS * 3.5))
+
+    return frames
+
+
+# ---------------------------------------------------------------------------
+# Video Braces builder (Milestone 4f: nested JS object with indented closers)
+# ---------------------------------------------------------------------------
+
+def build_video_braces(w=1280, h=720):
+    """
+    One JS-like config object typed over time.
+    Closing brackets (}  },  }) are INTENTIONALLY indented in the source.
+    The OCR will read them at x≈0 (column 0); fix_closer_indentation must
+    restore their correct indentation.
+    """
+    font = load_font(FONT_SIZE_PX)
+    frames = []
+    typed = [""]
+    cursor_row = 0
+
+    def hold(n_frames):
+        for i in range(n_frames):
+            on = ((len(frames) + i) // BLINK_HZ) % 2 == 0
+            blank = _make_blank(w, h)
+            rendered = _render_lines(blank, typed, font,
+                                     caret_row=cursor_row,
+                                     caret_col=len(typed[cursor_row]),
+                                     cursor_on=on, line_h=LINE_H)
+            frames.append(_add_noise(rendered))
+
+    for line_idx, line in enumerate(CODE_BRACES_LINES):
+        typed[cursor_row] = ""
+        for ch in line:
+            typed[cursor_row] += ch
+            hold(1)
+        hold(FPS * 2)
+        if line_idx < len(CODE_BRACES_LINES) - 1:
+            typed.append("")
+            cursor_row += 1
+
+    hold(FPS * 3)
+    return frames
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -334,15 +574,35 @@ def main():
         frames_d = build_video_d(1280, 720)
         _write_video(os.path.join(FIXTURES, "variant_d.mp4"), frames_d, FPS, 1280, 720)
 
+    if target in ("all", "sections", "e"):
+        print("Building variant sections (1280x720, alternating code files) ...")
+        frames_sec = build_video_sections(1280, 720)
+        _write_video(os.path.join(FIXTURES, "variant_sections.mp4"), frames_sec, FPS, 1280, 720)
+
+    if target in ("all", "popup", "p"):
+        print("Building variant popup (1280x720, code with temporary tooltip popup) ...")
+        frames_pop = build_video_popup(1280, 720)
+        _write_video(os.path.join(FIXTURES, "variant_popup.mp4"), frames_pop, FPS, 1280, 720)
+
+    if target in ("all", "braces", "f"):
+        print("Building variant braces (1280x720, nested JS object with indented closers) ...")
+        frames_br = build_video_braces(1280, 720)
+        _write_video(os.path.join(FIXTURES, "variant_braces.mp4"), frames_br, FPS, 1280, 720)
+
     # Write ground truth files
     gt_ab = "\n".join(CODE_AB_LINES)
     gt_c  = "\n".join(CODE_C_LINES)
     gt_d  = "\n".join(CODE_D_LINES)
+    gt_sec_a = "\n".join(CODE_SECTIONS_A_LINES)
+    gt_sec_b = "\n".join(CODE_SECTIONS_B_LINES)
 
     for name, text in [("ground_truth_a.txt", gt_ab),
                        ("ground_truth_b.txt", gt_ab),
                        ("ground_truth_c.txt", gt_c),
-                       ("ground_truth_d.txt", gt_d)]:
+                       ("ground_truth_d.txt", gt_d),
+                       ("ground_truth_sections_a.txt", gt_sec_a),
+                       ("ground_truth_sections_b.txt", gt_sec_b),
+                       ("ground_truth_braces.txt", "\n".join(CODE_BRACES_LINES))]:
         p = os.path.join(FIXTURES, name)
         with open(p, "w", encoding="utf-8") as f:
             f.write(text)

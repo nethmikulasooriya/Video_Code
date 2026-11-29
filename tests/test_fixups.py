@@ -1,8 +1,9 @@
 """
 test_fixups.py
 ==============
-Unit tests for all FIXUPS rules in videocode_core.py, verifying both
-positive replacements and negative test cases that must remain untouched.
+Unit tests for all FIXUPS rules and valid code punctuation in videocode_core.py,
+verifying positive replacements, negative cases that must remain untouched,
+and ensuring valid code punctuation is never dropped as garbage.
 """
 
 import os
@@ -11,41 +12,55 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from videocode_core import apply_fixups
+from videocode_core import apply_fixups, is_garbage_line
 
 
 def test_fixups_all():
-    print("=" * 60)
-    print("  Testing All FIXUPS Rules (Positive & Negative)")
-    print("=" * 60)
+    print("=" * 65)
+    print("  Testing All FIXUPS Rules & Code Punctuation Whitelist")
+    print("=" * 65)
 
     # 1. Cases that MUST change:
     must_change = [
+        # New Milestone 4b additions:
+        ("console. log(", "console.log("),
+        ("const x = obj. method()", "const x = obj.method()"),
+        ("route. js'", "route.js'"),
+        ("require('./student. js')", "require('./student.js')"),
+        ("'body-parser'';", "'body-parser';"),
+        ("const mod = 'express'';", "const mod = 'express';"),
+
         # Curly double quotes
         ('console.log(“hello”);', 'console.log("hello");'),
         ('const x = „val‟;', 'const x = "val";'),
+
         # Curly single quotes
         ("import express from ‘express’;", "import express from 'express';"),
         ("const str = ‚world‛;", "const str = 'world';"),
+
         # Stray space before dot
         ("app .use(bodyParser.json())", "app.use(bodyParser.json())"),
         ("bodyParser . json()", "bodyParser.json()"),
         ("res) .then(()=>{", "res).then(()=>{"),
         ("console .log('msg')", "console.log('msg')"),
         ("console . log('msg')", "console.log('msg')"),
+
         # MongoDB query operators
         ("sregex: 'abc'", "$regex: 'abc'"),
         ("foptions: 'i'", "$options: 'i'"),
         ("5exists: true", "$exists: true"),
         ("§group: 'author'", "$group: 'author'"),
         ("felemMatch: { a: 1 }", "$elemMatch: { a: 1}"),
+
         # Tailwind color swatch icons
         ('<button className="Mbg-blue-600 text-white">', '<button className="bg-blue-600 text-white">'),
         ('<div className="Mlbg-blue-600 Mtext-white">', '<div className="bg-blue-600 text-white">'),
         ('<span className="Mborder-gray-200">', '<span className="border-gray-200">'),
+
         # useState(@) -> useState(0)
         ("const [count, setCount] = useState(@)", "const [count, setCount] = useState(0)"),
         ("useState(@)", "useState(0)"),
+
         # CSS / percent @ -> 0
         ("width: 1@px;", "width: 10px;"),
         ("margin: 2@rem;", "margin: 20rem;"),
@@ -63,12 +78,25 @@ def test_fixups_all():
 
     # 2. Cases that must NOT change:
     must_not_change = [
+        # Explicit test cases required by user:
+        "// Done. Then we call it",
+        'const msg = "Hello. World"',
+        "name = ''",
+        "f('')",
+        "if (a == '') {",
+
+        # Preserving intentional space before comma in real code:
+        'app.use("/students" , studentRouter)',
+
+        # Email / URL / Other @ usages:
         "mongodb+srv://admin:123@cluster...",
         "user1@example.com",
         "john.doe@company.org",
         "@decorator",
         "result = a @ b",  # Matrix multiplication in Python
         "email = 'test@example.com'",
+
+        # Identifier edge cases:
         "const Mtext = 5",
         "Material-UI text-sm",
         "items.map(M => M.id)",
@@ -81,7 +109,46 @@ def test_fixups_all():
         assert res == text, f"\n  FAIL (should not change): {repr(text)}\n  Got: {repr(res)}"
         print(f"  ✓ UNCHANGED: {repr(res)}")
 
-    print("\n  ALL FIXUP TESTS PASSED ✓")
+    # 3. Punctuation Whitelist Verification in is_garbage_line:
+    print("\n--- Verifying Code Punctuation Whitelist in is_garbage_line ---")
+    valid_punct_lines = [
+        ("+", 0.96),
+        (">", 0.96),
+        ("-", 0.90),
+        ("<", 0.90),
+        ("/", 0.90),
+        ("=>", 0.90),
+        ("/>", 0.90),
+        ("</>", 0.90),
+        ("*/", 0.90),
+        ("/*", 0.90),
+        ("{/*", 0.90),
+        ("*/}", 0.90),
+        ("==", 0.85),
+        ("!=", 0.85),
+        ("::", 0.85),
+        ("};", 0.95),
+        ("});", 0.95),
+    ]
+
+    for punct, conf in valid_punct_lines:
+        is_garbage, reason = is_garbage_line(punct, conf, count=1, is_last_snap=False)
+        assert not is_garbage, f"Valid code punctuation {repr(punct)} (conf {conf}) was incorrectly flagged as garbage! Reason: {reason}"
+        print(f"  ✓ Valid punctuation preserved: {repr(punct)} (conf {conf})")
+
+    # 4. Verify that real OCR garbage IS properly caught:
+    print("\n--- Verifying Real Noise Detection in is_garbage_line ---")
+    garbage_cases = [
+        ("Kl/* id user passed or failet « /j]", 0.00, 1, False),
+        ("« /j]", 0.10, 1, False),
+        ("~ - _ . ~", 0.15, 1, False),
+    ]
+    for text, conf, cnt, is_last in garbage_cases:
+        is_garbage, reason = is_garbage_line(text, conf, cnt, is_last)
+        assert is_garbage, f"Garbage {repr(text)} should have been caught!"
+        print(f"  ✓ Noise correctly caught: {repr(text)} -> {reason}")
+
+    print("\n  ALL FIXUP & PUNCTUATION TESTS PASSED ✓")
     return True
 
 
