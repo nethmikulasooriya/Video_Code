@@ -1,0 +1,7 @@
+class ReportGenerator:
+    def __init__(self, title):
+        self.title = title
+        self.count = 50
+        self.items = {}
+    def get_count(self):
+        return self.count

@@ -1,0 +1,7 @@
+class AccountManager:
+    def __init__(self, name):
+        self.name = name
+        self.balance = 200
+        self.config = {}
+    def get_balance(self):
+        return self.balance
