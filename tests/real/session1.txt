@@ -1,0 +1,31 @@
+Press -1|+{1) to ask Code to do something. Start typing to dismiss.
+
+import express from ‘express’;
+import bodyParser from ‘body-parser'’;
+import mongoose from ‘mongoose’;
+import studentRouter from './routes/studentRouter.js';
+import productRouter from './routes/productRoute. js‘;
+import userRouter from './routes/userRoute.js';
+const app = express();
+app .use(bodyParser . json())
+mongoose.connect("“mongodb+srv: //admin:123@cluster®@.t3vfw.mongodb.net/
+. then(()=>{
+    console. log(|"Connected to the database")
+}).catch(()=>{
+    console.log("Database connection failed”)
+})
+app.use("/students", studentRouter)
+app.use("/products", productRouter)
+app .use("/users",userRouter)
+app.listen( 5000,
+    Q=>f
+        console.log( ‘Server is running on port 5000‘);
+}
+)
+
+ye Scripts Settings
+                    Value Descri
+                    Value Descrl
+i)
+com",
+LO7d4eb34",

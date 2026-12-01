@@ -1,0 +1,113 @@
+{
+  "timestamp": "20261201_090112",
+  "region": [
+    602,
+    108,
+    1304,
+    636
+  ],
+  "stats": {
+    "sampled": 166,
+    "stable_moments": 19,
+    "black_samples": 0,
+    "black_ratio": 0.0,
+    "black_frame_warning": false
+  },
+  "frames": [
+    {
+      "index": 1,
+      "time": 4.006837599910796,
+      "file": "frame_001_004.01s.png"
+    },
+    {
+      "index": 2,
+      "time": 11.512793999863788,
+      "file": "frame_002_011.51s.png"
+    },
+    {
+      "index": 3,
+      "time": 12.99620070005767,
+      "file": "frame_003_013.00s.png"
+    },
+    {
+      "index": 4,
+      "time": 20.002982100006193,
+      "file": "frame_004_020.00s.png"
+    },
+    {
+      "index": 5,
+      "time": 29.01091039995663,
+      "file": "frame_005_029.01s.png"
+    },
+    {
+      "index": 6,
+      "time": 34.007129499921575,
+      "file": "frame_006_034.01s.png"
+    },
+    {
+      "index": 7,
+      "time": 36.505988699849695,
+      "file": "frame_007_036.51s.png"
+    },
+    {
+      "index": 8,
+      "time": 39.50348769989796,
+      "file": "frame_008_039.50s.png"
+    },
+    {
+      "index": 9,
+      "time": 44.509798399871215,
+      "file": "frame_009_044.51s.png"
+    },
+    {
+      "index": 10,
+      "time": 47.00334699987434,
+      "file": "frame_010_047.00s.png"
+    },
+    {
+      "index": 11,
+      "time": 48.503279000055045,
+      "file": "frame_011_048.50s.png"
+    },
+    {
+      "index": 12,
+      "time": 53.00169649999589,
+      "file": "frame_012_053.00s.png"
+    },
+    {
+      "index": 13,
+      "time": 65.5115819000639,
+      "file": "frame_013_065.51s.png"
+    },
+    {
+      "index": 14,
+      "time": 68.50424749986269,
+      "file": "frame_014_068.50s.png"
+    },
+    {
+      "index": 15,
+      "time": 70.50125940004364,
+      "file": "frame_015_070.50s.png"
+    },
+    {
+      "index": 16,
+      "time": 73.00716819986701,
+      "file": "frame_016_073.01s.png"
+    },
+    {
+      "index": 17,
+      "time": 74.504132400034,
+      "file": "frame_017_074.50s.png"
+    },
+    {
+      "index": 18,
+      "time": 76.00925759994425,
+      "file": "frame_018_076.01s.png"
+    },
+    {
+      "index": 19,
+      "time": 81.5032968998421,
+      "file": "frame_019_081.50s.png"
+    }
+  ]
+}

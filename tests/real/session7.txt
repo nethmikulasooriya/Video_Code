@@ -1,0 +1,33 @@
+    status: {
+        required: true,
+        default: "pending"
+},
+    total: {
+        type: Number,
+        required: true
+},
+    products: [
+        {
+            productinfo,
+            quantity: {
+                type: Number,
+                required: true
+}
+
+})
+
+===== Recording 2 (20:32) =====
+
+            altNames: [{
+                type: String
+            description: {
+                type: String,
+                required: true
+},
+            limages yk.
+                type: String
+        quantity: {
+            type: Number,
+            required: true
+},
+}

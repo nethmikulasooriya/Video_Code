@@ -1,0 +1,28 @@
+                                                                                       sad
+                                                                                       a 3S
+                                                                                       AD e =
+-[250px] shadow flex flex-col justify-center items-center”> A ——
+40px] font-bold text-center w-[100px] h-[40px] mx-[10px] flex justify-center items-center">
+Mbg-blue-600 Mtext-white font-bold text-center w-[100px] h-[40px] text-[20px] cursor-pointer m-[20px]">
+Mbg-blue-600 Mtext-white font-bold text-center w-[100px] h-[40px] text-[20px] cursor-pointer me!20px"|>
+
+                                                     ik [0 Elements Console Sources Network — Perforr
+                                                     fH O wepr @® Y Filter De
+                                                                                      react-dom client.js?v-76bb10F6:17985
+                                                       Download the React DevTools for a better development experience:
+                                                       https: //react.dev/link/react-devtools
+                                                      >
+ES 3
+      ru —_— — if
+
+import { useState} from “react" =~
+                                                                                       AL SS
+export default function TestPage(){,
+    const [count,setCount] = useState(@)
+* const [passed, setPassed] = useState(@)
+    return(
+        <div className="w-full h-screen flex justify-center items-center flex-col">
+            <div className="w-[450px] h-[250px] shadow flex justify-center items-center">
+                <button onClick={
+                    O=>{
+                        wabPaseen de fn ese AN

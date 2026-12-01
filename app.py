@@ -189,6 +189,7 @@ class VideoCodeApp:
         self.recorder = None
         self.state = self.STATE_IDLE
         self.record_start_time = 0.0
+        self.recording_count = 0
 
         # Thread communication queue
         self.msg_queue = queue.Queue()
@@ -278,6 +279,16 @@ class VideoCodeApp:
             state=tk.DISABLED,
         )
         self.btn_copy.pack(side=tk.RIGHT, padx=6)
+
+        self.btn_clear = tk.Button(
+            btn_frame,
+            text="Clear",
+            command=self.on_clear,
+            width=10,
+            font=("Segoe UI", 9),
+            state=tk.DISABLED,
+        )
+        self.btn_clear.pack(side=tk.RIGHT, padx=6)
 
         # 2. Status Line
         status_frame = tk.Frame(self.normal_container, padx=10, pady=4, bg="#E9ECEF")
@@ -377,6 +388,7 @@ class VideoCodeApp:
             self.btn_stop.config(state=tk.DISABLED)
             self.btn_copy.config(state=tk.NORMAL if has_text else tk.DISABLED)
             self.btn_save.config(state=tk.NORMAL if has_text else tk.DISABLED)
+            self.btn_clear.config(state=tk.NORMAL if has_text else tk.DISABLED)
 
         elif new_state == self.STATE_RECORDING:
             self.btn_select.config(state=tk.DISABLED)
@@ -384,6 +396,7 @@ class VideoCodeApp:
             self.btn_stop.config(state=tk.NORMAL)
             self.btn_copy.config(state=tk.DISABLED)
             self.btn_save.config(state=tk.DISABLED)
+            self.btn_clear.config(state=tk.DISABLED)
 
         elif new_state == self.STATE_PROCESSING:
             self.btn_select.config(state=tk.DISABLED)
@@ -391,6 +404,7 @@ class VideoCodeApp:
             self.btn_stop.config(state=tk.DISABLED)
             self.btn_copy.config(state=tk.DISABLED)
             self.btn_save.config(state=tk.DISABLED)
+            self.btn_clear.config(state=tk.DISABLED)
 
         elif new_state == self.STATE_DONE:
             self.btn_select.config(state=tk.NORMAL)
@@ -400,6 +414,7 @@ class VideoCodeApp:
             self.btn_stop.config(state=tk.DISABLED)
             self.btn_copy.config(state=tk.NORMAL if has_text else tk.DISABLED)
             self.btn_save.config(state=tk.NORMAL if has_text else tk.DISABLED)
+            self.btn_clear.config(state=tk.NORMAL if has_text else tk.DISABLED)
 
     # -----------------------------------------------------------------------
     # Actions
@@ -469,7 +484,6 @@ class VideoCodeApp:
         # Start recording
         self._set_state(self.STATE_RECORDING)
         self.record_start_time = time.monotonic()
-        self.text_area.delete("1.0", tk.END)
 
         self.recorder = ScreenRecorder(
             sample_interval=0.5,
@@ -566,8 +580,24 @@ class VideoCodeApp:
             with open(code_file, "w", encoding="utf-8", newline="\n") as f:
                 f.write(code)
 
+            # Save removed.txt inside the session folder if any lines were removed as noise
+            removed_list = extract_stats.get("removed", [])
+            if removed_list:
+                from videocode_core import format_removed_lines
+                removed_file = os.path.join(session_dir, "removed.txt")
+                with open(removed_file, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(format_removed_lines(removed_list))
+
+            # Save changes.txt inside the session folder if any words were snapped
+            changes_list = extract_stats.get("changes", [])
+            if changes_list:
+                from videocode_core import format_word_changes
+                changes_file = os.path.join(session_dir, "changes.txt")
+                with open(changes_file, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(format_word_changes(changes_list))
+
             # 7. Notify main thread
-            self.msg_queue.put(("done", (code, review, stats, session_dir)))
+            self.msg_queue.put(("done", (code, review, extract_stats, session_dir)))
 
         except Exception as e:
             self.msg_queue.put(("error", str(e)))
@@ -601,7 +631,7 @@ class VideoCodeApp:
 
                 elif msg_type == "done":
                     code, review, stats, session_dir = payload
-                    self._display_results(code, review, session_dir)
+                    self._display_results(code, review, session_dir, stats)
                     self._set_state(self.STATE_DONE)
 
                 elif msg_type == "error":
@@ -618,28 +648,62 @@ class VideoCodeApp:
 
         self.root.after(100, self._poll_queue)
 
-    def _display_results(self, code, review, session_dir):
-        self.text_area.delete("1.0", tk.END)
-        self.text_area.insert("1.0", code)
+    def _display_results(self, code, review, session_dir, stats=None):
+        self.recording_count += 1
+        existing_text = self.text_area.get("1.0", tk.END).strip()
+        time_str = datetime.datetime.now().strftime("%H:%M")
+
+        if existing_text:
+            header = f"===== Recording {self.recording_count} ({time_str}) ====="
+            self.text_area.insert(tk.END, f"\n\n{header}\n\n")
+            insert_pos = self.text_area.index(f"{tk.END}-1c")
+            start_line = int(insert_pos.split(".")[0])
+            self.text_area.insert(tk.END, code)
+        else:
+            self.text_area.delete("1.0", tk.END)
+            start_line = 1
+            self.text_area.insert("1.0", code)
+
+        self.text_area.see(tk.END)
 
         # Highlight low-confidence lines in soft yellow
         for line_num, text, conf in review:
-            self.text_area.tag_add("low_conf", f"{line_num}.0", f"{line_num}.end")
+            actual_line = start_line + line_num - 1
+            self.text_area.tag_add("low_conf", f"{actual_line}.0", f"{actual_line}.end")
 
         lines = code.splitlines()
         total_lines = len([l for l in lines if l.strip()])
         uncertain_count = len(review)
+        removed_list = stats.get("removed", []) if isinstance(stats, dict) else []
+        removed_count = len(removed_list)
+        changes_list = stats.get("changes", []) if isinstance(stats, dict) else []
+        changes_count = len(changes_list)
 
         sess_name = os.path.basename(session_dir)
+        extras = []
+        if removed_count > 0:
+            extras.append(f"{removed_count} lines removed as noise (see removed.txt).")
+        if changes_count > 0:
+            word_label = "word" if changes_count == 1 else "words"
+            extras.append(f"{changes_count} {word_label} snapped (see changes.txt).")
+
+        extra_str = (" " + " ".join(extras)) if extras else ""
         status_text = (
-            f"Done. {total_lines} lines recognized ({uncertain_count} uncertain highlighted). "
-            f"Saved in sessions/{sess_name}"
+            f"Done. {total_lines} lines recognized ({uncertain_count} uncertain highlighted)."
+            f"{extra_str} Saved in sessions/{sess_name}"
         )
         self._set_status(status_text)
 
     # -----------------------------------------------------------------------
     # Clipboard and File Export
     # -----------------------------------------------------------------------
+    def on_clear(self):
+        self.text_area.delete("1.0", tk.END)
+        self.btn_copy.config(state=tk.DISABLED)
+        self.btn_save.config(state=tk.DISABLED)
+        self.btn_clear.config(state=tk.DISABLED)
+        self._set_status("Editor cleared.")
+
     def on_copy(self, event=None):
         text_to_copy = ""
         try:
@@ -661,7 +725,14 @@ class VideoCodeApp:
         return "break" if event else None
 
     def on_save_as(self):
-        code = self.text_area.get("1.0", tk.END).rstrip("\n")
+        code = ""
+        try:
+            # Check if text is currently selected
+            code = self.text_area.get(tk.SEL_FIRST, tk.SEL_LAST)
+        except tk.TclError:
+            # No selection: save all text
+            code = self.text_area.get("1.0", tk.END).rstrip("\n")
+
         if not code:
             return
 
@@ -686,7 +757,9 @@ class VideoCodeApp:
                 with open(save_path, "w", encoding="utf-8", newline="\n") as f:
                     f.write(code)
                 filename = os.path.basename(save_path)
-                self._set_status(f"Saved successfully to: {filename}")
+                lines_count = len(code.splitlines()) or 1
+                line_word = "line" if lines_count == 1 else "lines"
+                self._set_status(f"Saved {lines_count} {line_word} to: {filename}")
             except Exception as e:
                 messagebox.showerror("Save Error", f"Could not save file:\n{e}")
 

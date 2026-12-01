@@ -1,0 +1,13 @@
+altNames : [{
+        type : String
+    }],
+    description : {
+        type : String,
+        required : true
+    },
+    images : [{
+        type : String
+    }],
+},
+quantity : {
+    type : Number,

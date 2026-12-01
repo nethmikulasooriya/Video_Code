@@ -87,6 +87,24 @@ def reprocess_session(session_dir):
     with open(code_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(code)
 
+    # Save removed.txt if any lines were removed as noise
+    removed_list = stats.get("removed", []) if isinstance(stats, dict) else []
+    if removed_list:
+        from videocode_core import format_removed_lines
+        removed_path = os.path.join(session_dir, "removed.txt")
+        with open(removed_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(format_removed_lines(removed_list))
+        print(f"\n{len(removed_list)} lines removed as noise (see removed.txt)")
+
+    # Save changes.txt if any words were snapped
+    changes_list = stats.get("changes", []) if isinstance(stats, dict) else []
+    if changes_list:
+        from videocode_core import format_word_changes
+        changes_path = os.path.join(session_dir, "changes.txt")
+        with open(changes_path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(format_word_changes(changes_list))
+        print(f"\n{len(changes_list)} word(s) snapped (see changes.txt)")
+
     print("\n" + "=" * 60)
     print("  RECONSTRUCTED CODE")
     print("=" * 60)

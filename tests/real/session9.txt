@@ -1,0 +1,14 @@
+export async function createOrder(req,res){
+    if(req.user == null){
+        res.status(403).json({
+            message : "Please login and try again"
+        })
+        return
+    }
+    const orderInfo = req.body
+    if(orderInfo.name == nul1)k
+        orderiInfo.name = req.user.firstName +" "+r
+    //add current users name if not provided
+    //orderId generate
+    //create order object
+}

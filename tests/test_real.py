@@ -44,6 +44,10 @@ def load_session_frames(session_dir):
 
 def evaluate_session(session_name="session1", scale=2.0, psm=6):
     session_dir = os.path.join(ROOT, "tests", "real", session_name)
+    if not os.path.isdir(session_dir):
+        alt_dir = os.path.join(ROOT, session_name)
+        if os.path.isdir(alt_dir):
+            session_dir = alt_dir
     expected_file = os.path.join(session_dir, "expected.txt")
 
     if not os.path.isdir(session_dir):
@@ -85,12 +89,23 @@ def evaluate_session(session_name="session1", scale=2.0, psm=6):
         with open(expected_file, "r", encoding="utf-8") as f:
             expected = f.read()
 
-    # Compare non-blank lines with leading whitespace/indentation preserved
-    got_lines = [l.rstrip() for l in code.splitlines() if l.strip()]
+    # Step 3 (Milestone 4h): Score the MAIN section only and list other sections separately
+    all_sections = stats.get("sections", []) if isinstance(stats, dict) else []
+    main_sections = [s for s in all_sections if len([l for l in s.splitlines() if l.strip()]) >= 3]
+    other_sections = [s for s in all_sections if s not in main_sections]
+    if main_sections:
+        main_code = main_sections[0]
+        extra_main_sections = main_sections[1:]
+    else:
+        main_code = all_sections[0] if all_sections else code
+        extra_main_sections = []
+
+    # Compare non-blank lines of the MAIN section with leading whitespace/indentation preserved
+    got_lines = [l.rstrip() for l in main_code.splitlines() if l.strip()]
     exp_lines = [l.rstrip() for l in expected.splitlines() if l.strip()] if expected else []
 
     print("\n" + "=" * 70)
-    print(f"  REAL EVALUATION REPORT: {session_name} (scale={scale}, psm={psm})")
+    print(f"  REAL EVALUATION REPORT: {session_name} (scale={scale}, psm={psm}) [MAIN SECTION]")
     print("=" * 70)
 
     if exp_lines:
@@ -173,6 +188,8 @@ def evaluate_session(session_name="session1", scale=2.0, psm=6):
             status = "CORRECT" if is_correct else "WRONG  "
             print(f"  Line {line_num:2d} | Conf: {conf:4.2f} | Status: {status} | {repr(g[:50])}")
 
+        _print_extra_sections_for_report(extra_main_sections, other_sections)
+
         return {
             "exact": exact_count,
             "total_exp": total_exp,
@@ -180,7 +197,10 @@ def evaluate_session(session_name="session1", scale=2.0, psm=6):
             "missing": len(missing_lines),
             "extra": len(extra_lines),
             "cer": cer,
-            "code": code,
+            "code": main_code,
+            "full_code": code,
+            "extra_main_sections": extra_main_sections,
+            "other_sections": other_sections,
             "review": review,
             "got_lines": got_lines,
             "got_correct_map": got_correct_map,
@@ -190,7 +210,36 @@ def evaluate_session(session_name="session1", scale=2.0, psm=6):
         print(f"Recognized {len(got_lines)} lines (no expected.txt found)")
         for i, g in enumerate(got_lines, 1):
             print(f"  Line {i:2d}: {repr(g)}")
-        return {"code": code, "got_lines": len(got_lines)}
+        if extra_main_sections or other_sections:
+            print("\n--- OTHER SECTIONS (not scored) ---")
+            for idx, sec in enumerate(extra_main_sections, 2):
+                print(f"  [Section {idx}]")
+                for ln in sec.splitlines():
+                    print(f"    {repr(ln)}")
+            for idx, sec in enumerate(other_sections, 1):
+                print(f"  [Other screen {idx}]")
+                for ln in sec.splitlines():
+                    print(f"    {repr(ln)}")
+        return {
+            "code": main_code,
+            "full_code": code,
+            "extra_main_sections": extra_main_sections,
+            "other_sections": other_sections,
+            "got_lines": got_lines,
+        }
+
+
+def _print_extra_sections_for_report(extra_main_sections, other_sections):
+    if extra_main_sections or other_sections:
+        print("\n--- OTHER SECTIONS (listed separately, not scored) ---")
+        for idx, sec in enumerate(extra_main_sections, 2):
+            print(f"  [Section {idx}]")
+            for ln in sec.splitlines():
+                print(f"    {repr(ln)}")
+        for idx, sec in enumerate(other_sections, 1):
+            print(f"  [Other screen {idx}]")
+            for ln in sec.splitlines():
+                print(f"    {repr(ln)}")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,12 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from videocode_core import apply_fixups, is_garbage_line
+from videocode_core import (
+    apply_fixups,
+    is_garbage_line,
+    filter_garbage_snapshots,
+    Document,
+)
 
 
 def test_fixups_all():
@@ -69,6 +74,10 @@ def test_fixups_all():
         ("width: 8@vw;", "width: 80vw;"),
         ("opacity: 5@%;", "opacity: 50%;"),
         ("padding: 1@px 2@rem;", "padding: 10px 20rem;"),
+
+        # Milestone 4h Step 1: spaces before closing brackets/semicolons (excluding leading indent)
+        ("print(area(10) )", "print(area(10))"),
+        ("import x from 'mongoose' ;", "import x from 'mongoose';"),
     ]
 
     for orig, expected in must_change:
@@ -87,6 +96,11 @@ def test_fixups_all():
 
         # Preserving intentional space before comma in real code:
         'app.use("/students" , studentRouter)',
+
+        # Milestone 4h Step 1: preserve leading indentation on closing bracket lines
+        "    },",
+        "        })",
+        "    ]",
 
         # Email / URL / Other @ usages:
         "mongodb+srv://admin:123@cluster...",
@@ -147,6 +161,34 @@ def test_fixups_all():
         is_garbage, reason = is_garbage_line(text, conf, cnt, is_last)
         assert is_garbage, f"Garbage {repr(text)} should have been caught!"
         print(f"  ✓ Noise correctly caught: {repr(text)} -> {reason}")
+
+    # 5. Milestone 4h Step 4: partial_ratio >= 80 protects blurry lines & session9 PNG 16
+    print("\n--- Verifying Garbage Filter partial_ratio >= 80 Protection ---")
+    snaps = [
+        (1.0, [
+            ("    if(orderInfo.name == null){", 0.90),
+            ("        orderInfo.name = req.user.firstName +\" \"+r", 0.55),
+            ("    //add current users name", 0.90),
+        ]),
+        (2.0, [
+            ("    if(orderInfo.name == null)", 0.15),
+            ("    |   orderinfo.name = req.user. FirstName fe", 0.00),
+            ("    }", 0.93),
+            ("    //add current users name", 0.90),
+        ]),
+    ]
+    filt, removed = filter_garbage_snapshots(snaps)
+    kept_texts = [t for t, _ in filt[1][1]]
+    assert any("orderinfo.name" in t for t in kept_texts), (
+        f"Expected orderinfo.name (conf 0.00) to be protected by partial_ratio >= 80, got {kept_texts}"
+    )
+    doc = Document()
+    for _, s in filt:
+        doc.add_snapshot(s)
+    rendered, _ = doc.render()
+    assert "orderInfo.name" in rendered or "orderinfo.name" in rendered, f"orderInfo.name missing:\n{rendered}"
+    assert "\n    }\n" in rendered, f"Clean '    }}' was pushed out:\n{rendered}"
+    print("  ✓ session9 PNG 16 pattern: 'orderinfo.name' (conf 0.00) kept and does not push out clean '    }'")
 
     print("\n  ALL FIXUP & PUNCTUATION TESTS PASSED ✓")
     return True

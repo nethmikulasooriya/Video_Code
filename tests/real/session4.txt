@@ -1,0 +1,15 @@
+    function getClass(name) {
+        i
+}
+    return(
+        <div className="w-full h-screen flex bg-accent™>
+            <div className="h-full w-[300px] M@itext-accent font-bold text.
+                <Link className={getClass("products")} toe"/admin/products"™>
+                <Link className={getClass("users")} to»"/admin/users" >Users<
+                <Link className={getClass("orders")} to="/admin/orders">Orde
+                <Link className={getClass("reviews")} to="/admin/reviews" >Re
+            </div>
+        </div>
+)
+)
+aac error MERI COICO TEDAAINA! omorTc rT CAic

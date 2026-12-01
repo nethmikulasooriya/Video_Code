@@ -1,0 +1,25 @@
+# VideoCode: Removed Lines Log (22 lines removed as noise)
+# Format: [Confidence] [Rule] Text
+
+[0.74] [garbage_filter: short non-code noise (<= 5 chars without code operators)]         he
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         }>
+[0.20] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] e   product    Info),
+[0.33] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     |       type : mongoose.Schema.Ty
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         iv
+[0.13] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     {                 :
+[0.26] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         a    ii     : {
+[0.34] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     |g
+[0.58] [garbage_filter: symbol soup (< 40% alphanumeric characters)]         |   &
+[0.00] [garbage_filter: symbol soup (< 40% alphanumeric characters)]         }.
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] #           }.|
+[0.10] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         4.
+[0.19] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             hame ae §
+[0.35] [garbage_filter: symbol soup (< 40% alphanumeric characters)] :           },|
+[0.17] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         Fd
+[0.00] [garbage_filter: symbol soup (< 40% alphanumeric characters)]             }),
+[0.01] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             Hescription sf
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             hs
+[0.20] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             }],
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             ‘
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             i];
+[0.45] [garbage_filter: short non-code noise (<= 5 chars without code operators)]         i

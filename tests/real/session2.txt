@@ -1,0 +1,21 @@
+             <span className="text-[4@px] font-bold text-center w-[10@px] h-[4@px] mx- [Pepx | 14€x joSTa1)
+                 Passed
+             </Span>
+             <div className="w-full">
+                 <button className="Mbg-blue-600 Mi text-white font-bold text-center w-[10@px] h-[4@px] text-
+                     Passed
+                 </button>
+                 <button className="Mlbg-blue-600 Mi text-white font-bold text-center w-[10@px] h-[4@px] text-[
+                 | Failed
+                 </button> i
+             </div>
+         </div>
+     </div>
+
+                                                     2 gees |S | TT |:
+                                                                                               oO a
+                                                                                      neact-dom_ client.js>v-76bbiefé: 17985
+                                                       Download the React DevTools for a better development experience:
+                                                       https: //react.dev/link/react-devtools
+                                                     >
+Ee 3

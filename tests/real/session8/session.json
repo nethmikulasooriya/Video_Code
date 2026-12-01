@@ -1,0 +1,73 @@
+{
+  "timestamp": "20261129_203238",
+  "region": [
+    595,
+    352,
+    1147,
+    770
+  ],
+  "stats": {
+    "sampled": 81,
+    "stable_moments": 11,
+    "black_samples": 0,
+    "black_ratio": 0.0,
+    "black_frame_warning": false
+  },
+  "frames": [
+    {
+      "index": 1,
+      "time": 7.008230800041929,
+      "file": "frame_001_007.01s.png"
+    },
+    {
+      "index": 2,
+      "time": 12.507537900004536,
+      "file": "frame_002_012.51s.png"
+    },
+    {
+      "index": 3,
+      "time": 21.000421199947596,
+      "file": "frame_003_021.00s.png"
+    },
+    {
+      "index": 4,
+      "time": 22.515708199935034,
+      "file": "frame_004_022.52s.png"
+    },
+    {
+      "index": 5,
+      "time": 27.50707200006582,
+      "file": "frame_005_027.51s.png"
+    },
+    {
+      "index": 6,
+      "time": 30.00756990001537,
+      "file": "frame_006_030.01s.png"
+    },
+    {
+      "index": 7,
+      "time": 30.50237510004081,
+      "file": "frame_007_030.50s.png"
+    },
+    {
+      "index": 8,
+      "time": 32.50778959994204,
+      "file": "frame_008_032.51s.png"
+    },
+    {
+      "index": 9,
+      "time": 35.498463599942625,
+      "file": "frame_009_035.50s.png"
+    },
+    {
+      "index": 10,
+      "time": 36.506615800084546,
+      "file": "frame_010_036.51s.png"
+    },
+    {
+      "index": 11,
+      "time": 39.495946699986234,
+      "file": "frame_011_039.50s.png"
+    }
+  ]
+}

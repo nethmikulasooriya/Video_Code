@@ -1,0 +1,28 @@
+# VideoCode: Removed Lines Log (25 lines removed as noise)
+# Format: [Confidence] [Rule] Text
+
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]  —_—__
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] expor® V5 > Aeceot i). -Accupt Word (cu) + [eeneven] (req, res){{|
+[0.06] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             message : "Unauthorized"
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     '   res.status(403).json|                      =
+[0.22] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //add current users name()ri:si:jsonwebtoke.. Sil:
+[0.27] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //orderId generate      Qri:vsc:json       VseJson
+[0.04] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] }                           Ori:import:si:js..   Impor
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                             Ori:import:si:json:all-..
+[0.14] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                             QO ri:import:vsc:json:all-
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                             [lri:si:jameson   SiJameso
+[0.16] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         poll ad   te
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //add currQ/ri:gi:return-arr..   GiReturnArrow (Gam..
+[0.18] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //create of ri:ioS:return-down-b... IoReturnDownBa...
+[0.34] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                 []ri:ioS:return-down-back-... IoReturnD...
+[0.11] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                 MO ri:io5:return-down-for... IoReturnDown..
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                 fri:ioS:return-down-forward-.. IoRetu..
+[0.16] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                 Mri:ioS:return-down-forward.. LIoRetur...
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                 Qri:ioS:return-up-ba.. IoReturnUpBack ..
+[0.20] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                 oe ee            ee Pe     PP odes cee I
+[0.24] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //orderId generate            & json
+[0.14] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //create order object         se message
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     |   orderinfo.name = req.user. FirstName fe
+[0.19] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     0
+[0.24] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     //ereate order ahiect
+[0.38] [partial_line: truncated piece of longer line seen during sideways scrolling]         orderiInfo.name = req.user.
