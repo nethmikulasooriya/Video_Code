@@ -1,0 +1,5 @@
+}
+//total = total + (item.price * orderInfo.products[i].quantity)
+    total += (item.price * orderInfo.products{i].quantity)
+    //labelledTotal = labelledTotal + (item.labelledPrice * orderInfo.products[i].quanti
+    }

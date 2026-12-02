@@ -14,9 +14,11 @@ sys.path.insert(0, ROOT)
 
 from videocode_core import (
     apply_fixups,
+    fix_dot_spacing,
     build_snapshots,
     is_garbage_line,
     filter_garbage_snapshots,
+    extract_code,
     extract_code_from_frames,
     Document,
 )
@@ -85,6 +87,11 @@ def test_fixups_all():
         ("products{i]", "products[i]"),
         ("orderInfo.products{i].quantity", "orderInfo.products[i].quantity"),
         ("labelledTotal += (item.labelledPrice * orderInfo.products{i].quantity)", "labelledTotal += (item.labelledPrice * orderInfo.products[i].quantity)"),
+
+        # Milestone 4k Step 4: dot spacing
+        ("const userSchema = mongoose. Schema ({", "const userSchema = mongoose.Schema({"),
+        ("labelledTotal += (item. labelledPrice * x)", "labelledTotal += (item.labelledPrice * x)"),
+        ("x = 1. Next", "x = 1.Next"),  # documented side effect on float-like number followed by identifier
     ]
 
     for orig, expected in must_change:
@@ -130,6 +137,11 @@ def test_fixups_all():
         "`hello ${name}`",
         "const {a, b} = props",
         "foo{bar}",
+
+        # Milestone 4k Step 4 negative cases (comments & strings untouched by apply_fixups/fix_dot_spacing):
+        "# end. Next",
+        "print('a. b')",
+        "return a + b // total. Sum",
     ]
 
     for text in must_not_change:
@@ -326,6 +338,144 @@ def test_last_line_low_conf_highlight_box_headless():
     return True
 
 
+def test_dot_spacing_unit():
+    """Milestone 4k Item 4 unit tests directly against fix_dot_spacing."""
+    print("\n--- Testing fix_dot_spacing (Milestone 4k Item 4) ---")
+    pos = [
+        ("const userSchema = mongoose. Schema ({", "const userSchema = mongoose.Schema({"),
+        ("labelledTotal += (item. labelledPrice * x)", "labelledTotal += (item.labelledPrice * x)"),
+        ("x = 1. Next", "x = 1.Next"),
+    ]
+    for src, exp in pos:
+        got = fix_dot_spacing(src)
+        assert got == exp, f"FAIL fix_dot_spacing({src!r}): expected {exp!r}, got {got!r}"
+        print(f"  ✓ {src!r} -> {got!r}")
+
+    neg = [
+        "// Done. Then we call it",
+        "# end. Next",
+        'const msg = "Hello. World"',
+        "print('a. b')",
+        "return a + b  // total. Sum",
+    ]
+    for src in neg:
+        got = fix_dot_spacing(src)
+        assert got == src, f"FAIL fix_dot_spacing negative({src!r}): got {got!r}"
+        print(f"  ✓ UNCHANGED: {got!r}")
+    return True
+
+
+def test_confidence_aware_replace():
+    """Milestone 4k Item 3: protect conf >= 0.7 lines against conf < 0.35 garbage replace."""
+    print("\n--- Testing Confidence-Aware Replace (Milestone 4k Item 3) ---")
+    doc = Document()
+    doc.add_snapshot([
+        ("    email: {", 0.94),
+        ("        type: String,", 0.92),
+        ("        required: true,", 0.91),
+        ("        unique: true,", 0.90),
+        ("    },", 0.95),
+    ])
+    doc.add_snapshot([
+        ("    email: {", 0.94),
+        ("        unayuc » tiac", 0.20),
+        ("        unique: true,", 0.90),
+        ("    },", 0.95),
+    ])
+    rendered, _ = doc.render()
+    assert "type: String," in rendered, f"High-conf line was overwritten by low-conf garbage!\n{rendered}"
+    assert "required: true," in rendered, f"High-conf line lost in low-conf 2-for-1 replace!\n{rendered}"
+    assert "unayuc" not in rendered, f"Low-conf garbage leaked into output!\n{rendered}"
+    assert any("unayuc" in rec["text"] and rec["rule"].startswith("low_conf_replace:") for rec in doc.removed_records), (
+        f"Expected rejected reading logged to removed_records, got: {doc.removed_records}"
+    )
+
+    # Normal edit with good confidence MUST still replace as usual:
+    doc2 = Document()
+    doc2.add_snapshot([("    radius = r", 0.95)])
+    doc2.add_snapshot([("    radius = r * 2", 0.92)])
+    rendered2, _ = doc2.render()
+    assert "radius = r * 2" in rendered2
+    print("  ✓ Confidence-aware replace protected clean lines & logged rejected garbage; normal edit still works")
+    return True
+
+
+def test_clipped_top_edge_scrolling_video():
+    """Milestone 4k Item 2: synthetic scrolling video with half-visible top-edge line produces no garbage."""
+    print("\n--- Synthetic Scrolling Video Test: Half-Visible Top Edge Line ---")
+    import tempfile
+    import cv2
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+
+    try:
+        font = ImageFont.truetype("consola.ttf", 24)
+    except Exception:
+        font = ImageFont.load_default()
+
+    lines = [
+        "function buildProfile(user) {",
+        "    const email = user.email;",
+        "    const firstName = user.first;",
+        "    const lastName = user.last;",
+        "    const role = user.role;",
+        "    const active = true;",
+        "    const verified = true;",
+        "    return firstName + lastName;",
+        "}",
+    ]
+    W, H = 900, 260
+
+    def draw_scrolled_frame(scroll_y):
+        img = Image.new("RGB", (W, H), (250, 250, 250))
+        draw = ImageDraw.Draw(img)
+        y = 18 - scroll_y
+        for line in lines:
+            draw.text((30, y), line, font=font, fill=(20, 20, 20))
+            y += 34
+        return cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+
+    # Phase 1 (0..2s): lines 0..5 fully visible
+    # Phase 2 (2..4s): scrolled so line 2 ("const firstName = ...") is half-clipped at the top edge (y = -14 px),
+    # bringing lines 3..7 cleanly into view
+    tmp_dir = tempfile.mkdtemp(prefix="vc_clip_test_")
+    video_path = os.path.join(tmp_dir, "scroll_clip.mp4")
+    fps = 10.0
+    writer = cv2.VideoWriter(video_path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (W, H))
+    try:
+        f_top = draw_scrolled_frame(0)
+        f_clipped = draw_scrolled_frame(100)  # line 2 top at 18 + 68 - 100 = -14 px (half-visible at y=0..10!)
+        for _ in range(20):
+            writer.write(f_top)
+        for _ in range(20):
+            writer.write(f_clipped)
+        writer.release()
+
+        code, review, stats = extract_code(video_path, 0, 5, progress=lambda m: None)
+    finally:
+        try:
+            os.remove(video_path)
+            os.rmdir(tmp_dir)
+        except OSError:
+            pass
+
+    got_lines = [l.strip() for l in code.splitlines() if l.strip()]
+    for exp_line in [l.strip() for l in lines[:7]]:
+        assert exp_line in got_lines, f"Expected scrolled line {exp_line!r} preserved:\n{code}"
+    # Every line emitted must come cleanly from the real code lines (no clipped partial garbage)
+    expected_set = {l.strip() for l in lines}
+    bad = [g for g in got_lines if g not in expected_set]
+    assert not bad, f"Unexpected clipped/garbage line(s) in synthetic scrolling video output: {bad}\nFULL CODE:\n{code}"
+    print(f"  ✓ Synthetic scrolling video with half-visible top line produced 0 garbage lines ({len(got_lines)} clean lines)")
+    return True
+
+
 if __name__ == "__main__":
-    ok = test_fixups_all() and test_last_line_low_conf_highlight_box_headless()
+    ok = (
+        test_fixups_all()
+        and test_last_line_low_conf_highlight_box_headless()
+        and test_dot_spacing_unit()
+        and test_confidence_aware_replace()
+        and test_clipped_top_edge_scrolling_video()
+    )
     sys.exit(0 if ok else 1)

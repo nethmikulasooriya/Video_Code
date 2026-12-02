@@ -1,0 +1,16 @@
+const userSchema = mongoose. Schema ({
+    email: {
+        unayuc » tiac
+    },
+    firstName : {
+        type : String,
+        required : true
+    },
+    lastName : {
+        type : String,
+        required : true
+    },
+    password : {
+        type : String,
+        required : true
+Ds

@@ -245,7 +245,12 @@ def _ocr_tesseract(frame, scale=DEFAULT_UPSCALE):
 
 def ocr_frame(frame, engine="tesseract", scale=DEFAULT_UPSCALE):
     """Returns word/line boxes in original pixels: x1, x2, yc, h, text, conf."""
-    return _ocr_tesseract(frame, scale) if engine == "tesseract" else _ocr_rapid(frame, scale)
+    items = _ocr_tesseract(frame, scale) if engine == "tesseract" else _ocr_rapid(frame, scale)
+    fh = float(frame.shape[0]) if hasattr(frame, "shape") and len(frame.shape) >= 2 else 0.0
+    if fh > 0.0:
+        for it in items:
+            it.setdefault("frame_h", fh)
+    return items
 
 
 # ----------------------------------------------- step 5: boxes -> code lines
@@ -298,6 +303,24 @@ def indent_from_px(x, base, cw):
     return int(round(max(0.0, (x - base) / cw)))
 
 
+def _is_clipped_row(row, med_row_h):
+    """True when a row near the top/bottom scroll boundary touches the crop edge (<= 2 px)
+    or is vertically clipped (< 0.7 * median row height)."""
+    if not row:
+        return True
+    y1 = min(b["yc"] - b["h"] / 2.0 for b in row)
+    y2 = max(b["yc"] + b["h"] / 2.0 for b in row)
+    rh = max(b["h"] for b in row)
+    fh = max((b.get("frame_h") or 0.0) for b in row)
+    touches_edge = (y1 <= 2.0) or (fh > 0.0 and y2 >= fh - 2.0)
+    short_h = (med_row_h > 0.0 and rh < 0.7 * med_row_h)
+    near_edge = (
+        (med_row_h > 0.0 and (y1 <= 1.5 * med_row_h or (fh > 0.0 and y2 >= fh - 1.5 * med_row_h)))
+        or (med_row_h == 0.0 and touches_edge)
+    )
+    return near_edge and (touches_edge or short_h)
+
+
 def build_snapshots(frames_items, strip_numbers=True):
     """frames_items: list of (time, items). Returns list of (time, [(line, conf), ...])."""
     all_rows = []
@@ -306,6 +329,11 @@ def build_snapshots(frames_items, strip_numbers=True):
         if strip_numbers:
             rows = drop_line_numbers(rows)
         all_rows.append((t, rows))
+
+    # Ignore clipped rows near the top/bottom scroll edges before geometry estimation
+    row_heights = [max(b["h"] for b in r) for _, rows in all_rows for r in rows if r]
+    med_row_h = statistics.median(row_heights) if row_heights else 0.0
+    all_rows = [(t, [r for r in rows if not _is_clipped_row(r, med_row_h)]) for t, rows in all_rows]
 
     # Character width: in monospace code, two words separated by ONE space start (len+1) chars apart.
     gaps = [(b2["x1"] - b1["x1"]) / (len(b1["text"]) + 1)
@@ -360,10 +388,28 @@ FIXUPS = [  # (pattern, replacement) - small, editable list of typical OCR slips
 ]
 
 
+_DOT_STR_RE = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)""")
+_DOT_SPACE_RE = re.compile(r"(?<=[A-Za-z0-9_$)\]])\. +(?=[A-Za-z_$])")
+_DOT_PAREN_RE = re.compile(r"(\.[A-Za-z_$][\w$]*) +\(")
+
+
+def fix_dot_spacing(line):
+    """Remove spurious OCR spaces after dots and before '(' on dotted calls, skipping comments and strings."""
+    s = line.lstrip()
+    if s.startswith(("//", "#", "*", "/*")):
+        return line
+    m = re.search(r"(?<!:)//", line)
+    head, tail = (line[:m.start()], line[m.start():]) if m else (line, "")
+    parts = _DOT_STR_RE.split(head)
+    for i in range(0, len(parts), 2):
+        parts[i] = _DOT_PAREN_RE.sub(r"\1(", _DOT_SPACE_RE.sub(".", parts[i]))
+    return "".join(parts) + tail
+
+
 def apply_fixups(line):
     for pat, rep in FIXUPS:
         line = re.sub(pat, rep, line)
-    return line
+    return fix_dot_spacing(line)
 
 
 # ------------------------------------------------- Milestone 4f: closer indentation
@@ -642,14 +688,14 @@ class Document:
 
         if not self.lines:
             self.lines = [
-                {"key": k, "obs": [s], "in_final_two": in_final_two, "in_last_snap": is_last_snap}
+                {"key": k, "obs": [s], "in_final_two": in_final_two}
                 for k, s in zip(keys, snap)
             ]
             return
         if not equal_ops:  # nothing in common: a new file / new section
             self.lines += [{"key": "---", "obs": [("", 1.0)]}]
             self.lines += [
-                {"key": k, "obs": [s], "in_final_two": in_final_two, "in_last_snap": is_last_snap}
+                {"key": k, "obs": [s], "in_final_two": in_final_two}
                 for k, s in zip(keys, snap)
             ]
             return
@@ -663,8 +709,6 @@ class Document:
                     ln["obs"].append(snap[sj])
                     if in_final_two:
                         ln["in_final_two"] = True
-                    if is_last_snap:
-                        ln["in_last_snap"] = True
                     new_doc.append(ln)
             elif tag == "insert":
                 for j in range(j1, j2):
@@ -681,12 +725,32 @@ class Document:
                     else:
                         new_doc.append({
                             "key": keys[j], "obs": [snap[j]],
-                            "in_final_two": in_final_two, "in_last_snap": is_last_snap,
+                            "in_final_two": in_final_two,
                         })
             elif tag == "replace":
-                for j in range(j1, j2):
+                old_slice = self.lines[i1:i2]
+                new_len = j2 - j1
+                any_low_conf_rejected = False
+                for idx_off in range(new_len):
+                    j = j1 + idx_off
                     candidate = snap[j][0]
                     conf = snap[j][1]
+                    old_ln = old_slice[idx_off] if idx_off < len(old_slice) else None
+                    if old_ln is not None and conf < 0.35:
+                        old_text, old_conf = max(old_ln["obs"], key=lambda x: x[1])
+                        if old_conf >= 0.7 and fuzz.ratio(_norm(candidate), _norm(old_text)) < 70:
+                            rule = (
+                                "low_conf_replace: low-confidence (conf < 0.35) reading rejected "
+                                "to protect existing line (conf >= 0.7)"
+                            )
+                            dedup_key = (candidate.strip(), rule)
+                            if dedup_key not in self.seen_removed:
+                                self.seen_removed.add(dedup_key)
+                                self.removed_records.append({"text": candidate, "conf": conf, "rule": rule})
+                            if old_ln not in new_doc:
+                                new_doc.append(old_ln)
+                            any_low_conf_rejected = True
+                            continue
                     full_ln = None if in_final_two else self._find_full_line(candidate, snap_keys)
                     if full_ln is not None:
                         # Treat as a piece of that line: do not add it, keep the longer one
@@ -700,8 +764,13 @@ class Document:
                     else:
                         new_doc.append({
                             "key": keys[j], "obs": [snap[j]],
-                            "in_final_two": in_final_two, "in_last_snap": is_last_snap,
+                            "in_final_two": in_final_two,
                         })
+                if any_low_conf_rejected and len(old_slice) > new_len:
+                    for old_ln in old_slice[new_len:]:
+                        _, old_conf = max(old_ln["obs"], key=lambda x: x[1])
+                        if old_conf >= 0.7 and old_ln not in new_doc:
+                            new_doc.append(old_ln)
             elif tag == "delete":
                 inside = i1 >= first_i and i2 <= last_i
                 for ln in self.lines[i1:i2]:
@@ -714,19 +783,15 @@ class Document:
     def render(self, low_conf=0.85):
         out, review = [], []
         for n, ln in enumerate(self.lines, 1):
-            if ln.get("in_last_snap"):
-                # Milestone 4j: for lines seen in the last snapshot, its reading wins over older readings
-                text, conf = ln["obs"][-1]
-            else:
-                recent = [t for t, _ in ln["obs"][-3:]]
-                # Sideways scrolling: if any candidate is a partial piece of a longer full line, drop it
-                full_candidates = [
-                    t for t in recent
-                    if not any(self._is_partial_of(t, other) for other in recent if other != t)
-                ]
-                pool = full_candidates if full_candidates else recent
-                text = Counter(pool).most_common(1)[0][0] if len(set(pool)) < len(pool) else pool[-1]
-                conf = min(c for t, c in ln["obs"][-3:] if t == text)
+            recent = [t for t, _ in ln["obs"][-3:]]
+            # Sideways scrolling: if any candidate is a partial piece of a longer full line, drop it
+            full_candidates = [
+                t for t in recent
+                if not any(self._is_partial_of(t, other) for other in recent if other != t)
+            ]
+            pool = full_candidates if full_candidates else recent
+            text = Counter(pool).most_common(1)[0][0] if len(set(pool)) < len(pool) else pool[-1]
+            conf = min(c for t, c in ln["obs"][-3:] if t == text)
             text = apply_fixups(text)
             out.append(text)
             if ln["key"] != "---" and conf < low_conf:

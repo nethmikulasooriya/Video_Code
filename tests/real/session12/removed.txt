@@ -1,0 +1,18 @@
+# VideoCode: Removed Lines Log (15 lines removed as noise)
+# Format: [Confidence] [Rule] Text
+
+[0.14] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         ‘1 TouchList
+[0.02] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         x bef SS   4       ae    ee  ee ea ee
+[0.13] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         rw: eS         ST Se  ee  ee
+[0.04] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         om bees SST ee    ee     ee ee
+[0.01] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         5 hae Se   fe        ee eee ee ee
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         [uJ eS         Se    ee see eee eee
+[0.07] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] .   total = total +
+[0.11] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         a berg ES  ee = SE se             *
+[0.03] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] =u". SS eee see   Ss ee  ee   eee
+[0.46] [garbage_filter: short non-code noise (<= 5 chars without code operators)] i
+[0.84] [partial_line: truncated piece of longer line seen during sideways scrolling]     total = total + (item.price * orderInfo.products[i].quantity)
+[0.85] [partial_line: truncated piece of longer line seen during sideways scrolling] item.price * orderInfo.products[i].quantity)
+[0.76] [partial_line: truncated piece of longer line seen during sideways scrolling] 2 * orderInfo.products[i].quantity)
+[0.48] [partial_line: truncated piece of longer line seen during sideways scrolling] labelledTotal += (item. labelledPrice st orderInfo.products[i].quantity)
+[0.47] [partial_line: truncated piece of longer line seen during sideways scrolling]     labelledTotal += (item. labelledPrice if orderInfo.products[i].quantity)

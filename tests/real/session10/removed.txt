@@ -1,0 +1,41 @@
+# VideoCode: Removed Lines Log (38 lines removed as noise)
+# Format: [Confidence] [Rule] Text
+
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] i   email : String|,              -
+[0.23] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                   Ori:gi:claw-string    GiClaws
+[0.11] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                   (ri:gi:swirl-string   GiSwir
+[0.34] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                   (]ri:gi:sewing-string  GiSew
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                   (Jri:gi:striking-arro.. Gist
+[0.31] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                   (ri:gi:striking-balls   Gist:
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                   [lri:gi:striking-clam.. Gist
+[0.30] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] ee
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] [ eeoel
+[0.44] [garbage_filter: short non-code noise (<= 5 chars without code operators)]     hs
+[0.62] [garbage_filter: short non-code noise (<= 5 chars without code operators)] i
+[0.54] [garbage_filter: symbol soup (< 40% alphanumeric characters)] })3
+[0.22] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                       MO ri:gi:trumpet      G
+[0.15] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                       (Jri:gi:triquetra    GiT)
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                       (ri: fi:trending-up   F
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                       (ri:hi:trending-up   tit
+[0.33] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]                       (Jri:md:trending-.. MdTre«
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     firs < Wi > Accept (ms) Accept Word [<ut}+[Ristetrae) ++
+[0.02] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] |   ff
+[0.14] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] 3)
+[0.00] [garbage_filter: symbol soup (< 40% alphanumeric characters)]     ¥
+[0.29] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     Fe   (property) type: StringConstructor
+[0.13] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             []ri:bi:equalizer     BiEqualizer (
+[0.33] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             [lri:fa:equals        FaEquals (Font
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             []ri:im:equalizer      ImEqualizer
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             (ri:im:equalizer-2    ImEqualizer2
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             (iri:ri:equalizer-fill Ri€qualizerri
+[0.28] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             flri:ri:equalizer-line Ri€qualizerli
+[0.21] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]             [lri:ti:equals           TiEquals (
+[0.29] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] *   i
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         (Jri:bi:last-page       BilastPage (Box]
+[0.20] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         flri:im: last                Imiast (Tec
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]         (ri:im:lastfm              TmLastfm (Fcc
+[0.34] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     }.
+[0.00] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] ¥   Y,
+[0.25] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)]     on
+[0.37] [garbage_filter: short non-code noise (<= 5 chars without code operators)] ae
+[0.21] [garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)] Ms
