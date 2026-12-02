@@ -15,6 +15,7 @@ sys.path.insert(0, ROOT)
 from videocode_core import (
     apply_fixups,
     fix_dot_spacing,
+    should_flag_yellow,
     build_snapshots,
     is_garbage_line,
     filter_garbage_snapshots,
@@ -470,6 +471,29 @@ def test_clipped_top_edge_scrolling_video():
     return True
 
 
+def test_yellow_flag_rules():
+    """Milestone 4l Item 3 unit tests for should_flag_yellow and legacy switch."""
+    import app as app_mod
+
+    print("\n--- Testing Milestone 4l Yellow Flag Rule & Legacy Constant ---")
+    assert hasattr(app_mod, "USE_LEGACY_LOW_CONF_RULE")
+    assert hasattr(app_mod, "LOW_CONF_THRESHOLD")
+    assert app_mod.USE_LEGACY_LOW_CONF_RULE is False
+    assert app_mod.LOW_CONF_THRESHOLD == 0.85
+
+    # New rule R2: conf < 0.50 OR (sightings <= 2 and conf < 0.75) OR suspicious char OR odd quotes
+    assert should_flag_yellow("const x = 1;", conf=0.49, sightings=5, legacy=False) is True
+    assert should_flag_yellow("const x = 1;", conf=0.70, sightings=2, legacy=False) is True
+    assert should_flag_yellow("const x = 1;", conf=0.70, sightings=5, legacy=False) is False
+    assert should_flag_yellow("const x = 1;", conf=0.70, sightings=5, low_conf=0.85, legacy=True) is True
+    assert should_flag_yellow("console.log(|'hi')", conf=0.90, sightings=5, legacy=False) is True
+    assert should_flag_yellow("cluster@.net", conf=0.90, sightings=5, legacy=False) is True
+    assert should_flag_yellow("const x = 'unclosed", conf=0.92, sightings=4, legacy=False) is True
+    assert should_flag_yellow("    })", conf=0.92, sightings=4, legacy=False) is False
+    print("  ✓ Yellow-flag signals, false-alarm reduction (multi-sighting conf 0.70), and legacy constant verified")
+    return True
+
+
 if __name__ == "__main__":
     ok = (
         test_fixups_all()
@@ -477,5 +501,6 @@ if __name__ == "__main__":
         and test_dot_spacing_unit()
         and test_confidence_aware_replace()
         and test_clipped_top_edge_scrolling_video()
+        and test_yellow_flag_rules()
     )
     sys.exit(0 if ok else 1)

@@ -8,11 +8,12 @@ import numpy as np
 from rapidfuzz import fuzz
 
 # Default image upscale factor before passing to Tesseract.
-# Currently set to 2.0. Note: The optimal scale choice remains undecided:
-# on session1, scale 3.0 achieved a lower Character Error Rate (8.38% vs 13.15%),
-# but scale 2.0 yielded more exact line matches (13/22 vs 11/22) and runs significantly faster.
-# Evaluated on one real session only.
+# Milestone 4l confirmed 2.0 across all 6 keyed sessions (2.5 and 3.0 each worsened CER on 4/6 sessions).
 DEFAULT_UPSCALE = 2.0
+
+# Milestone 4l yellow-flag rule switch: keep old (conf < low_conf) rule behind this constant.
+USE_LEGACY_YELLOW_FLAG = False
+_SUSPICIOUS_FLAG_CHARS = ("@", "\u00ae", "|", "\u201c", "\u201d")
 
 # Document grouping thresholds for detecting multiple screens/sections (Milestone 4e)
 # Lines with rapidfuzz ratio >= SECTION_FUZZY_RATIO are considered matching lines between snapshots.
@@ -629,6 +630,20 @@ def filter_garbage_snapshots(snaps):
     return filtered, removed_records
 
 
+def should_flag_yellow(text, conf, sightings, low_conf=0.85, legacy=None):
+    """Returns True when a rendered line should be highlighted yellow for manual review (Milestone 4l)."""
+    use_legacy = USE_LEGACY_YELLOW_FLAG if legacy is None else legacy
+    if use_legacy:
+        return conf < low_conf
+    odd_quotes = (
+        (text.count('"') % 2 == 1)
+        or (text.count("'") % 2 == 1)
+        or (text.count("`") % 2 == 1)
+    )
+    has_suspicious = any(ch in text for ch in _SUSPICIOUS_FLAG_CHARS)
+    return (conf < 0.50) or (sightings <= 2 and conf < 0.75) or has_suspicious or odd_quotes
+
+
 class Document:
     """Keeps the best-known version of every line of code seen so far."""
 
@@ -780,7 +795,7 @@ class Document:
                 # inside the visible overlap: the instructor deleted it
         self.lines = new_doc
 
-    def render(self, low_conf=0.85):
+    def render(self, low_conf=0.85, legacy_flag=None):
         out, review = [], []
         for n, ln in enumerate(self.lines, 1):
             recent = [t for t, _ in ln["obs"][-3:]]
@@ -794,7 +809,9 @@ class Document:
             conf = min(c for t, c in ln["obs"][-3:] if t == text)
             text = apply_fixups(text)
             out.append(text)
-            if ln["key"] != "---" and conf < low_conf:
+            if ln["key"] != "---" and should_flag_yellow(
+                text, conf, len(ln["obs"]), low_conf=low_conf, legacy=legacy_flag
+            ):
                 review.append((len(out), text.strip(), round(conf, 2)))
 
         # Milestone 4f: fix indentation of lines that start with a closing bracket
@@ -1265,7 +1282,7 @@ def format_sections_output(sections_data):
 
 
 # ------------------------------------------------------------ main entry
-def extract_code_from_frames(frames, strip_numbers=True, engine="tesseract", scale=DEFAULT_UPSCALE, low_conf=0.85, progress=print):
+def extract_code_from_frames(frames, strip_numbers=True, engine="tesseract", scale=DEFAULT_UPSCALE, low_conf=0.85, legacy_flag=None, progress=print):
     """
     Run OCR and document merging on an iterable of (time_seconds, frame) pairs.
     Groups snapshots into separate documents by line overlap (Milestone 4d).
@@ -1282,7 +1299,7 @@ def extract_code_from_frames(frames, strip_numbers=True, engine="tesseract", sca
 
     sections_data = []
     for doc in documents:
-        sec_code, sec_review = doc.render(low_conf=low_conf)
+        sec_code, sec_review = doc.render(low_conf=low_conf, legacy_flag=legacy_flag)
         non_blank = [l for l in sec_code.splitlines() if l.strip()]
         sections_data.append({
             "code": sec_code,

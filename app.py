@@ -35,10 +35,9 @@ import pytesseract
 from recorder import ScreenRecorder, select_region
 from videocode_core import extract_code_from_frames
 
-# Low-confidence threshold for highlighting uncertain lines in soft yellow.
-# Lines with confidence below this value are flagged for user review.
-# Calibrated empirically against real-world video frames.
+# Milestone 4l yellow-flag setting: keep legacy (conf < LOW_CONF_THRESHOLD) behind a constant.
 LOW_CONF_THRESHOLD = 0.85
+USE_LEGACY_LOW_CONF_RULE = False
 
 
 # ---------------------------------------------------------------------------
@@ -572,7 +571,10 @@ class VideoCodeApp:
                 self.msg_queue.put(("progress", msg))
 
             code, review, extract_stats = extract_code_from_frames(
-                stable_frames, low_conf=LOW_CONF_THRESHOLD, progress=progress_callback
+                stable_frames,
+                low_conf=LOW_CONF_THRESHOLD,
+                legacy_flag=USE_LEGACY_LOW_CONF_RULE,
+                progress=progress_callback,
             )
 
             # 6. Save code.txt inside the session folder
