@@ -323,9 +323,14 @@ def build_snapshots(frames_items, strip_numbers=True):
         for r in rows:
             indent = snap_indent(max(0.0, (r[0]["x1"] - base) / cw), raw_indents) if raw_indents else 0
             text = " " * indent + r[0]["text"]
+            prev = r[0]
             for cur in r[1:]:
-                col = indent_from_px(cur["x1"], base, cw)  # code is monospace: x position = column
-                text += " " * max(1, col - len(text)) + cur["text"]
+                if (cur["x1"] - prev["x2"]) < 0.5 * cw:
+                    text += cur["text"]
+                else:
+                    col = indent_from_px(cur["x1"], base, cw)  # code is monospace: x position = column
+                    text += " " * max(1, col - len(text)) + cur["text"]
+                prev = cur
             lines.append((text, min(b["conf"] for b in r)))
         snapshots.append((t, lines))
     return snapshots
@@ -351,6 +356,7 @@ FIXUPS = [  # (pattern, replacement) - small, editable list of typical OCR slips
     (r"\b(def\s+\w+|class\s+\w+)\s+\(", lambda m: m.group(1) + "("),
     (r"\s*\|$", ""),                    # the blinking text cursor read as a pipe
     (r"(?<=\S)[ \t]+(?=[)\]};])", ""),   # remove spaces before closing brackets/semicolons (never leading indent)
+    (r"(?<=\w)\{(?=[\w.$]+\])", "["),    # OCR misread '[' as '{' in array indexing like products{i]
 ]
 
 
@@ -468,7 +474,7 @@ VALID_CODE_PUNCTUATION = {
 }
 
 
-def is_garbage_line(text, conf, count, is_last_snap):
+def is_garbage_line(text, conf, count, is_last_snap, in_final_two=False):
     """
     Checks if a line is likely an ephemeral OCR artifact or console garbage.
     Returns (is_garbage: bool, reason: str).
@@ -483,11 +489,11 @@ def is_garbage_line(text, conf, count, is_last_snap):
         return False, ""
 
     # Filter 1: Ephemeral low-confidence lines (seen only in 1 snapshot, conf < 0.35)
-    # If in the last snapshot with high confidence, preserve as the last typed line
+    # Milestone 4j: never drop ephemeral low-confidence lines from the last two stable snapshots
+    # (bypass Filter 1 so they can stay flagged yellow unless caught by symbol-soup/short-noise filters).
     if count == 1 and conf < 0.35:
-        if is_last_snap and conf >= 0.70:
-            return False, ""
-        return True, "garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)"
+        if not (in_final_two or (is_last_snap and conf >= 0.70)):
+            return True, "garbage_filter: ephemeral low-confidence line (conf < 0.35, seen in 1 frame)"
 
     # Filter 2: Symbol soup / punctuation-heavy noise (< 40% alphanumeric characters)
     non_space = [c for c in s if not c.isspace()]
@@ -552,6 +558,7 @@ def filter_garbage_snapshots(snaps):
     num_snaps = len(snaps)
     for i, (t, lines) in enumerate(snaps):
         is_last = (i == num_snaps - 1)
+        in_final_two = (i >= max(0, num_snaps - 2))
         new_lines = []
         for text, conf in lines:
             if not text.strip():
@@ -562,7 +569,7 @@ def filter_garbage_snapshots(snaps):
                 if fuzz.ratio(n, k) >= 88:
                     cnt = len(snap_indices)
                     break
-            is_garbage, reason = is_garbage_line(text, conf, cnt, is_last)
+            is_garbage, reason = is_garbage_line(text, conf, cnt, is_last, in_final_two=in_final_two)
             if is_garbage and _matches_other_snapshot_partial(text, i, snaps):
                 is_garbage = False
             if is_garbage:
@@ -607,28 +614,44 @@ class Document:
         l = longer_text.strip()
         return len(s) >= 20 and (len(l) - len(s) >= 5) and fuzz.partial_ratio(s, l) >= 92
 
-    def _find_full_line(self, text):
+    def _find_full_line(self, text, snap_keys=None):
         """If text is a partial piece of an existing line, return that line entry, else None."""
+        s = text.strip()
+        is_comment = s.startswith(("//", "#", "/*", "*"))
         for ln in self.lines:
+            if snap_keys and ln["key"] in snap_keys:
+                continue
             for obs_text, _ in ln["obs"]:
+                obs_comment = obs_text.strip().startswith(("//", "#", "/*", "*"))
+                if is_comment != obs_comment:
+                    continue
                 if self._is_partial_of(text, obs_text):
                     return ln
         return None
 
-    def add_snapshot(self, snap):
+    def add_snapshot(self, snap, snap_idx=None, num_snaps=None):
         if not snap:
             return
+        is_last_snap = (snap_idx is not None and num_snaps is not None and snap_idx == num_snaps - 1)
+        in_final_two = (snap_idx is not None and num_snaps is not None and snap_idx >= max(0, num_snaps - 2))
         keys = [self._key_for(t, c) for t, c in snap]
+        snap_keys = set(keys)
         doc_keys = [ln["key"] for ln in self.lines]
         ops = SequenceMatcher(None, doc_keys, keys, autojunk=False).get_opcodes()
         equal_ops = [o for o in ops if o[0] == "equal"]
 
         if not self.lines:
-            self.lines = [{"key": k, "obs": [s]} for k, s in zip(keys, snap)]
+            self.lines = [
+                {"key": k, "obs": [s], "in_final_two": in_final_two, "in_last_snap": is_last_snap}
+                for k, s in zip(keys, snap)
+            ]
             return
         if not equal_ops:  # nothing in common: a new file / new section
             self.lines += [{"key": "---", "obs": [("", 1.0)]}]
-            self.lines += [{"key": k, "obs": [s]} for k, s in zip(keys, snap)]
+            self.lines += [
+                {"key": k, "obs": [s], "in_final_two": in_final_two, "in_last_snap": is_last_snap}
+                for k, s in zip(keys, snap)
+            ]
             return
 
         first_i, last_i = equal_ops[0][1], equal_ops[-1][2]
@@ -638,12 +661,16 @@ class Document:
                 for di, sj in zip(range(i1, i2), range(j1, j2)):
                     ln = self.lines[di]
                     ln["obs"].append(snap[sj])
+                    if in_final_two:
+                        ln["in_final_two"] = True
+                    if is_last_snap:
+                        ln["in_last_snap"] = True
                     new_doc.append(ln)
             elif tag == "insert":
                 for j in range(j1, j2):
                     candidate = snap[j][0]
                     conf = snap[j][1]
-                    full_ln = self._find_full_line(candidate)
+                    full_ln = None if in_final_two else self._find_full_line(candidate, snap_keys)
                     if full_ln is not None:
                         # Treat as a piece of that line: do not add it, keep the longer one
                         rule = "partial_line: truncated piece of longer line seen during sideways scrolling"
@@ -652,12 +679,15 @@ class Document:
                             self.seen_removed.add(dedup_key)
                             self.removed_records.append({"text": candidate, "conf": conf, "rule": rule})
                     else:
-                        new_doc.append({"key": keys[j], "obs": [snap[j]]})
+                        new_doc.append({
+                            "key": keys[j], "obs": [snap[j]],
+                            "in_final_two": in_final_two, "in_last_snap": is_last_snap,
+                        })
             elif tag == "replace":
                 for j in range(j1, j2):
                     candidate = snap[j][0]
                     conf = snap[j][1]
-                    full_ln = self._find_full_line(candidate)
+                    full_ln = None if in_final_two else self._find_full_line(candidate, snap_keys)
                     if full_ln is not None:
                         # Treat as a piece of that line: do not add it, keep the longer one
                         rule = "partial_line: truncated piece of longer line seen during sideways scrolling"
@@ -668,26 +698,35 @@ class Document:
                         if full_ln not in new_doc:
                             new_doc.append(full_ln)
                     else:
-                        new_doc.append({"key": keys[j], "obs": [snap[j]]})
+                        new_doc.append({
+                            "key": keys[j], "obs": [snap[j]],
+                            "in_final_two": in_final_two, "in_last_snap": is_last_snap,
+                        })
             elif tag == "delete":
                 inside = i1 >= first_i and i2 <= last_i
-                if not inside:  # outside the visible overlap: probably scrolled out of view
-                    new_doc += self.lines[i1:i2]
+                for ln in self.lines[i1:i2]:
+                    if not inside or (is_last_snap and ln.get("in_final_two")):
+                        # outside the visible overlap (scrolled away) or seen in the last two snapshots
+                        new_doc.append(ln)
                 # inside the visible overlap: the instructor deleted it
         self.lines = new_doc
 
     def render(self, low_conf=0.85):
         out, review = [], []
         for n, ln in enumerate(self.lines, 1):
-            recent = [t for t, _ in ln["obs"][-3:]]
-            # Sideways scrolling: if any candidate is a partial piece of a longer full line, drop it
-            full_candidates = [
-                t for t in recent
-                if not any(self._is_partial_of(t, other) for other in recent if other != t)
-            ]
-            pool = full_candidates if full_candidates else recent
-            text = Counter(pool).most_common(1)[0][0] if len(set(pool)) < len(pool) else pool[-1]
-            conf = min(c for t, c in ln["obs"][-3:] if t == text)
+            if ln.get("in_last_snap"):
+                # Milestone 4j: for lines seen in the last snapshot, its reading wins over older readings
+                text, conf = ln["obs"][-1]
+            else:
+                recent = [t for t, _ in ln["obs"][-3:]]
+                # Sideways scrolling: if any candidate is a partial piece of a longer full line, drop it
+                full_candidates = [
+                    t for t in recent
+                    if not any(self._is_partial_of(t, other) for other in recent if other != t)
+                ]
+                pool = full_candidates if full_candidates else recent
+                text = Counter(pool).most_common(1)[0][0] if len(set(pool)) < len(pool) else pool[-1]
+                conf = min(c for t, c in ln["obs"][-3:] if t == text)
             text = apply_fixups(text)
             out.append(text)
             if ln["key"] != "---" and conf < low_conf:
@@ -1053,8 +1092,9 @@ def group_snapshots_into_documents(snaps):
     # Render initial sections to evaluate post-merge conditions
     for grp in section_groups:
         doc = Document()
-        for t, snap in grp["snaps"]:
-            doc.add_snapshot(snap)
+        num_grp_snaps = len(grp["snaps"])
+        for idx, (t, snap) in enumerate(grp["snaps"]):
+            doc.add_snapshot(snap, snap_idx=idx, num_snaps=num_grp_snaps)
         grp["doc"] = doc
         code, review = doc.render()
         grp["code"] = code
@@ -1086,8 +1126,9 @@ def group_snapshots_into_documents(snaps):
                     all_snaps.sort(key=lambda item: item[0])
 
                     new_doc = Document()
-                    for t, snap in all_snaps:
-                        new_doc.add_snapshot(snap)
+                    num_merged_snaps = len(all_snaps)
+                    for idx, (t, snap) in enumerate(all_snaps):
+                        new_doc.add_snapshot(snap, snap_idx=idx, num_snaps=num_merged_snaps)
                     code, review = new_doc.render()
                     grp_a["snaps"] = all_snaps
                     grp_a["doc"] = new_doc

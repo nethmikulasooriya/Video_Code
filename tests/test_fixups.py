@@ -14,8 +14,10 @@ sys.path.insert(0, ROOT)
 
 from videocode_core import (
     apply_fixups,
+    build_snapshots,
     is_garbage_line,
     filter_garbage_snapshots,
+    extract_code_from_frames,
     Document,
 )
 
@@ -78,6 +80,11 @@ def test_fixups_all():
         # Milestone 4h Step 1: spaces before closing brackets/semicolons (excluding leading indent)
         ("print(area(10) )", "print(area(10))"),
         ("import x from 'mongoose' ;", "import x from 'mongoose';"),
+
+        # Milestone 4j Step 2c: OCR '{' for '[' in array indexing
+        ("products{i]", "products[i]"),
+        ("orderInfo.products{i].quantity", "orderInfo.products[i].quantity"),
+        ("labelledTotal += (item.labelledPrice * orderInfo.products{i].quantity)", "labelledTotal += (item.labelledPrice * orderInfo.products[i].quantity)"),
     ]
 
     for orig, expected in must_change:
@@ -116,6 +123,13 @@ def test_fixups_all():
         "items.map(M => M.id)",
         "const my_regex = 1",
         "let regex: string = 'test'",
+
+        # Milestone 4j Step 2c negative cases (must NOT replace '{' with '['):
+        "const a = {b: 1}",
+        "if(a){b[0]}",
+        "`hello ${name}`",
+        "const {a, b} = props",
+        "foo{bar}",
     ]
 
     for text in must_not_change:
@@ -190,10 +204,128 @@ def test_fixups_all():
     assert "\n    }\n" in rendered, f"Clean '    }}' was pushed out:\n{rendered}"
     print("  ✓ session9 PNG 16 pattern: 'orderinfo.name' (conf 0.00) kept and does not push out clean '    }'")
 
+    # 6. Milestone 4j Step 2b: build_snapshots word-gap spacing (< 0.5 * cw joins without space)
+    print("\n--- Verifying Milestone 4j Word-Gap Joining in build_snapshots ---")
+    # Build synthetic OCR rows with cw ~= 10.0 from adjacent 'const' + 'total' + '= 0;' gaps (x1->x2 width ~9px, gap 10px)
+    sample_items = [
+        (0.0, [
+            # Standard 1-char-wide gaps to establish cw ~ 10.0
+            {"text": "let", "x1": 100, "x2": 130, "yc": 28, "h": 16, "conf": 0.95},
+            {"text": "a", "x1": 140, "x2": 150, "yc": 28, "h": 16, "conf": 0.95},
+            {"text": "=", "x1": 160, "x2": 170, "yc": 28, "h": 16, "conf": 0.95},
+            {"text": "1;", "x1": 180, "x2": 200, "yc": 28, "h": 16, "conf": 0.95},
+            {"text": "let", "x1": 100, "x2": 130, "yc": 53, "h": 16, "conf": 0.95},
+            {"text": "b", "x1": 140, "x2": 150, "yc": 53, "h": 16, "conf": 0.95},
+            {"text": "=", "x1": 160, "x2": 170, "yc": 53, "h": 16, "conf": 0.95},
+            {"text": "2;", "x1": 180, "x2": 200, "yc": 53, "h": 16, "conf": 0.95},
+            # Tight split box (gap = 2px < 0.5 * cw) vs normal space (gap = 10px >= 0.5 * cw)
+            {"text": "const", "x1": 100, "x2": 150, "yc": 78, "h": 16, "conf": 0.95},
+            {"text": "x", "x1": 160, "x2": 170, "yc": 78, "h": 16, "conf": 0.95},
+            {"text": "=", "x1": 180, "x2": 190, "yc": 78, "h": 16, "conf": 0.95},
+            {"text": "new", "x1": 200, "x2": 230, "yc": 78, "h": 16, "conf": 0.95},
+            {"text": "mongoose.", "x1": 240, "x2": 330, "yc": 78, "h": 16, "conf": 0.95},
+            {"text": "Schema({", "x1": 332, "x2": 412, "yc": 78, "h": 16, "conf": 0.95},
+        ]),
+    ]
+    snaps_built = build_snapshots(sample_items, strip_numbers=False)
+    line_texts = [t for t, _ in snaps_built[0][1]]
+    assert any("const x = new mongoose.Schema({" in lt for lt in line_texts), (
+        f"Expected gap < 0.5*cw to join 'mongoose.' and 'Schema({{' with no space, got {line_texts}"
+    )
+    print("  ✓ Word boxes with gap < 0.5*cw joined without space; >= 0.5*cw kept spaced")
+
     print("\n  ALL FIXUP & PUNCTUATION TESTS PASSED ✓")
     return True
 
 
+def test_last_line_low_conf_highlight_box_headless():
+    """Milestone 4j Part 2a headless test: last typed line with highlight boxes & low confidence survives and is highlighted yellow."""
+    import tkinter as tk
+    from unittest.mock import patch
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    import videocode_core as vc
+    from app import VideoCodeApp
+
+    print("\n--- Headless Test: Last Typed Line With Low Conf & Highlight Boxes ---")
+    try:
+        font = ImageFont.truetype("consola.ttf", 18)
+    except Exception:
+        font = ImageFont.load_default()
+
+    def make_code_frame(lines_spec, highlight_last_parens=False):
+        img = Image.new("RGB", (900, 260), (30, 30, 30))
+        draw = ImageDraw.Draw(img)
+        y = 30
+        for idx, line in enumerate(lines_spec):
+            if highlight_last_parens and idx == len(lines_spec) - 1:
+                # Draw VS Code-style matching-bracket outline boxes around '(' and ')'
+                for ch_idx, ch in enumerate(line):
+                    if ch in ("(", ")"):
+                        x_box = 40 + ch_idx * 10
+                        draw.rectangle([x_box - 1, y - 1, x_box + 10, y + 20], outline=(140, 140, 140), width=1)
+            draw.text((40, y), line, font=font, fill=(212, 212, 212))
+            y += 28
+        return np.array(img)[:, :, ::-1].copy()
+
+    base_lines = [
+        "function calc(items) {",
+        "    let total = 0;",
+        "    for (const item of items) {",
+        "        total += item.price;",
+        "    }",
+    ]
+    last_line_text = "    labelledTotal += (item.labelledPrice * item.qty);"
+
+    f1 = make_code_frame(base_lines)
+    f2 = make_code_frame(base_lines)
+    f3 = make_code_frame(base_lines + [last_line_text], highlight_last_parens=True)
+
+    real_ocr_frame = vc.ocr_frame
+
+    def ocr_with_low_conf_last_line(frame, engine="tesseract", scale=2):
+        items = real_ocr_frame(frame, engine=engine, scale=scale)
+        # Force the last typed line (bottom-most row when present) to simulate highlight-box low OCR conf (< 0.35)
+        if items:
+            max_y = max(b["yc"] for b in items)
+            row_texts = [b["text"] for b in items if abs(b["yc"] - max_y) <= 12]
+            if any("labelledTotal" in t or "labelledPrice" in t for t in row_texts):
+                for b in items:
+                    if abs(b["yc"] - max_y) <= 12:
+                        b["conf"] = 0.28
+        return items
+
+    with patch.object(vc, "ocr_frame", side_effect=ocr_with_low_conf_last_line):
+        code, review, stats = extract_code_from_frames(
+            [(1.0, f1), (2.0, f2), (3.0, f3)],
+            strip_numbers=True,
+        )
+
+    assert "labelledTotal" in code, f"Last typed low-conf line vanished!\ncode:\n{code}\nremoved:\n{stats['removed']}"
+    assert any("labelledTotal" in txt and conf < 0.85 for _, txt, conf in review), (
+        f"Expected last typed low-conf line in review list for yellow highlight, got: {review}"
+    )
+
+    # Also verify headless UI highlights it yellow in Text widget
+    root = tk.Tk()
+    root.withdraw()
+    try:
+        gui = VideoCodeApp(root)
+        gui._display_results(code, review, "sessions/fake_4j", stats)
+        root.update()
+        yellow_ranges = gui.text_area.tag_ranges("low_conf")
+        assert len(yellow_ranges) >= 2, f"Expected yellow low_conf highlight tag, got {yellow_ranges}"
+        highlighted = "\n".join(
+            gui.text_area.get(yellow_ranges[k], yellow_ranges[k + 1])
+            for k in range(0, len(yellow_ranges), 2)
+        )
+        assert "labelledTotal" in highlighted, f"Expected labelledTotal to be highlighted yellow, got {repr(highlighted)}"
+        print(f"  ✓ Last typed line survived (conf < 0.35 with highlight boxes) and tagged yellow: {repr(highlighted)}")
+    finally:
+        root.destroy()
+    return True
+
+
 if __name__ == "__main__":
-    ok = test_fixups_all()
+    ok = test_fixups_all() and test_last_line_low_conf_highlight_box_headless()
     sys.exit(0 if ok else 1)
